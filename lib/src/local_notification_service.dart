@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
@@ -23,13 +24,20 @@ class LocalNotificationService {
   static const String _channelName = 'Course Reminders';
   static const String _channelDescription =
       'Reminder notifications before class';
-  static const int _scheduleWindowDays = 14;
-  static const int _maxPendingNotifications = 60;
+  // iOS keeps at most 64 pending notifications; leave headroom.
+  static const int _applePendingLimit = 60;
+  static const int _androidPendingLimit = 500;
+  bool get _supportsScheduling =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.macOS);
 
   bool _syncing = false;
   bool _syncRequestedAgain = false;
   bool _pluginAvailable = true;
   bool _initialized = false;
+  final Map<int, String> _scheduledFingerprints = {};
 
   static const NotificationDetails _notificationDetails = NotificationDetails(
     android: AndroidNotificationDetails(
@@ -60,6 +68,11 @@ class LocalNotificationService {
       return;
     }
 
+    if (!_supportsScheduling) {
+      _pluginAvailable = false;
+      _initialized = true;
+      return;
+    }
     await _configureLocalTimeZone();
 
     const androidSettings = AndroidInitializationSettings(
@@ -85,7 +98,7 @@ class LocalNotificationService {
       await _plugin.initialize(settings: initializationSettings);
       await _requestPermissions();
       _initialized = true;
-    } on MissingPluginException catch (e) {
+    } catch (e) {
       _pluginAvailable = false;
       debugPrint('LocalNotificationService unavailable: $e');
     }
@@ -111,7 +124,12 @@ class LocalNotificationService {
         >();
     if (androidPlugin != null) {
       await androidPlugin.requestNotificationsPermission();
-      await androidPlugin.requestExactAlarmsPermission();
+      // Exact alarms are optional; use inexact alarms when not granted.
+      try {
+        await androidPlugin.requestExactAlarmsPermission();
+      } catch (e) {
+        debugPrint('Exact alarm permission unavailable: $e');
+      }
     }
 
     // iOS
@@ -187,7 +205,11 @@ class LocalNotificationService {
     try {
       do {
         _syncRequestedAgain = false;
-        await _syncCourseReminderSchedulesInternal(appState);
+        try {
+          await _syncCourseReminderSchedulesInternal(appState);
+        } catch (e) {
+          debugPrint('Course reminder synchronization failed: $e');
+        }
       } while (_syncRequestedAgain);
     } finally {
       _syncing = false;
@@ -199,101 +221,116 @@ class LocalNotificationService {
       return;
     }
 
-    await _plugin.cancelAllPendingNotifications();
-
     final reminderMinutes = appState.courseReminderMinutes;
     if (reminderMinutes <= 0) {
+      await _plugin.cancelAllPendingNotifications();
+      _scheduledFingerprints.clear();
       return;
     }
-
+    await _configureLocalTimeZone();
     final l10n = _resolveAppLocalizations(appState);
-
     final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final week1Monday = _week1MondayFor(appState.config.firstWeekDay);
     final plans = <_ScheduledCourseReminder>[];
-
-    for (var offset = 0; offset < _scheduleWindowDays; offset++) {
-      final date = today.add(Duration(days: offset));
-      final currentWeek = (date.difference(week1Monday).inDays ~/ 7) + 1;
-      if (currentWeek < 1 || currentWeek > appState.config.totalWeeks) {
-        continue;
+    final ids = <int>{};
+    for (final occurrence in CourseReminderManager.upcomingOccurrences(
+      appState,
+      now,
+    )) {
+      final notifyAt = occurrence.start.subtract(
+        Duration(minutes: reminderMinutes),
+      );
+      if (!notifyAt.isAfter(now.add(const Duration(seconds: 5)))) continue;
+      final location = occurrence.course.location.isNotEmpty
+          ? occurrence.course.location
+          : l10n.courseReminderLocationUnknown;
+      var id = _notificationId(occurrence.key);
+      while (!ids.add(id)) {
+        id = (id + 1) & 0x7fffffff;
       }
-
-      for (final course in appState.courses) {
-        if (course.day != date.weekday) continue;
-        if (!course.weeks.contains(currentWeek)) continue;
-        if (course.startSection < 1 ||
-            course.startSection > appState.customTimes.length) {
-          continue;
-        }
-
-        final startTimeStr = appState.customTimes[course.startSection - 1][0];
-        final startMinutes = CourseReminderManager.timeStringToMinutes(
-          startTimeStr,
-        );
-        final classStart = DateTime(
-          date.year,
-          date.month,
-          date.day,
-          startMinutes ~/ 60,
-          startMinutes % 60,
-        );
-        final notifyAt = classStart.subtract(
-          Duration(minutes: reminderMinutes),
-        );
-
-        if (!notifyAt.isAfter(now.add(const Duration(seconds: 5)))) {
-          continue;
-        }
-
-        final location = course.location.isNotEmpty
-            ? course.location
-            : l10n.courseReminderLocationUnknown;
-        final body = l10n.courseReminderNotificationBody(
-          reminderMinutes,
-          location,
-          course.name,
-        );
-
-        plans.add(
-          _ScheduledCourseReminder(
-            id: _notificationId(course.id, date, reminderMinutes),
-            notifyAt: notifyAt,
-            title: '要上课了！',
-            body: body,
+      plans.add(
+        _ScheduledCourseReminder(
+          id: id,
+          notifyAt: notifyAt,
+          title: l10n.schedulePageUpcomingClass,
+          body: l10n.courseReminderNotificationBody(
+            reminderMinutes,
+            location,
+            occurrence.course.name,
           ),
-        );
-      }
-    }
-
-    plans.sort((a, b) => a.notifyAt.compareTo(b.notifyAt));
-
-    for (final plan in plans.take(_maxPendingNotifications)) {
-      await _plugin.zonedSchedule(
-        id: plan.id,
-        scheduledDate: tz.TZDateTime.from(plan.notifyAt, tz.local),
-        notificationDetails: _notificationDetails,
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-        title: plan.title,
-        body: plan.body,
+        ),
       );
     }
+    plans.sort((a, b) => a.notifyAt.compareTo(b.notifyAt));
+    final android = _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
+    var mode = AndroidScheduleMode.inexactAllowWhileIdle;
+    if (android != null) {
+      try {
+        if (await android.canScheduleExactNotifications() == true) {
+          mode = AndroidScheduleMode.exactAllowWhileIdle;
+        }
+      } catch (_) {
+        // Permission check is not supported on all Android versions.
+      }
+    }
+    final selected = plans
+        .take(android != null ? _androidPendingLimit : _applePendingLimit)
+        .toList();
+    final pending = await _plugin.pendingNotificationRequests();
+    final desiredIds = selected.map((plan) => plan.id).toSet();
+    final pendingIds = pending.map((request) => request.id).toSet();
+    _scheduledFingerprints.removeWhere((id, _) => !desiredIds.contains(id));
+    // Remove only obsolete notifications; avoid cancelling all on each change.
+    for (final request in pending) {
+      if (!desiredIds.contains(request.id)) {
+        await _plugin.cancel(id: request.id);
+      }
+    }
+    for (final plan in selected) {
+      String fingerprint() =>
+          '${plan.notifyAt.millisecondsSinceEpoch}|'
+          '${plan.title}|${plan.body}|$mode';
+      if (pendingIds.contains(plan.id) &&
+          _scheduledFingerprints[plan.id] == fingerprint()) {
+        continue;
+      }
+      Future<void> schedule(AndroidScheduleMode scheduleMode) =>
+          _plugin.zonedSchedule(
+            id: plan.id,
+            scheduledDate: tz.TZDateTime.from(plan.notifyAt, tz.local),
+            notificationDetails: _notificationDetails,
+            androidScheduleMode: scheduleMode,
+            title: plan.title,
+            body: plan.body,
+          );
+      try {
+        await schedule(mode);
+      } on PlatformException catch (e) {
+        if (e.code != 'exact_alarms_not_permitted') rethrow;
+        mode = AndroidScheduleMode.inexactAllowWhileIdle;
+        await schedule(mode);
+      }
+      _scheduledFingerprints[plan.id] = fingerprint();
+    }
   }
 
-  DateTime _week1MondayFor(DateTime firstWeekDay) {
-    return firstWeekDay.subtract(Duration(days: firstWeekDay.weekday - 1));
-  }
-
-  int _notificationId(int courseId, DateTime date, int reminderMinutes) {
-    final ymd = date.year * 10000 + date.month * 100 + date.day;
-    return (courseId * 100000000 + ymd + reminderMinutes) & 0x7fffffff;
+  // Stable across process restarts; collisions are handled within each plan.
+  int _notificationId(String key) {
+    var hash = 0x811c9dc5;
+    for (final unit in key.codeUnits) {
+      hash = ((hash ^ unit) * 0x01000193) & 0xffffffff;
+    }
+    return hash & 0x7fffffff;
   }
 
   AppLocalizations _resolveAppLocalizations(AppState appState) {
     final locale =
         appState.appLocale ?? WidgetsBinding.instance.platformDispatcher.locale;
-    return lookupAppLocalizations(locale);
+    final supported = AppLocalizations.supportedLocales;
+    final resolved = basicLocaleListResolution([locale], supported);
+    return lookupAppLocalizations(resolved);
   }
 }
 

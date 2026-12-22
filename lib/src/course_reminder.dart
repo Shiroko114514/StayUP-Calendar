@@ -5,52 +5,80 @@ import 'common_widgets.dart';
 
 /// 课程提醒管理器，处理所有与课前提醒相关的逻辑
 class CourseReminderManager {
-  /// 检查课程是否包含给定的周和星期
-  static bool courseContainsDateAndDay(Course course, DateTime date, List<int> weeks) {
-    final courseWeeks = course.weeks;
-    final targetWeekday = date.weekday;
-    
-    // 检查课程是否在周列表中，且课程的周一至周日与目标日期匹配
-    return courseWeeks.any((w) => weeks.contains(w)) && course.day == targetWeekday;
-  }
-
-  /// 时间字符串转分钟数（"08:30" -> 510）
   static int timeStringToMinutes(String timeStr) {
     final parts = timeStr.split(':');
-    return int.parse(parts[0]) * 60 + int.parse(parts[1]);
+    if (parts.length != 2) throw const FormatException('Invalid time');
+    final hour = int.parse(parts[0]);
+    final minute = int.parse(parts[1]);
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+      throw const FormatException('Invalid time');
+    }
+    return hour * 60 + minute;
   }
 
-  /// 从所有课程中获取下一节课程
-  static Course? getNextUpcomingCourse(
-    List<Course> courses,
-    DateTime today,
-    int todayWeek,
-    int todayWeekday,
-    List<List<String>> customTimes,
-    int reminderMinutes,
-  ) {
-    final nowMinutes = DateTime.now().hour * 60 + DateTime.now().minute;
-
-    for (final course in courses) {
-      // 检查课程是否在今天
-      if (course.day != todayWeekday) continue;
-      if (!course.weeks.contains(todayWeek)) continue;
-
-      // 获取课程开始时间
-      if (course.startSection < 1 || course.startSection > customTimes.length) continue;
-      final startTimeStr = customTimes[course.startSection - 1][0];
-      final startMinutes = timeStringToMinutes(startTimeStr);
-
-      // 计算距离上课还有多少分钟
-      final minutesUntilClass = startMinutes - nowMinutes;
-
-      // 如果在 0-reminderMinutes 分钟之间，则返回这个课程
-      if (minutesUntilClass > 0 && minutesUntilClass <= reminderMinutes) {
-        return course;
+  /// Returns real occurrences (including additional slots) sorted by start time.
+  static List<CourseOccurrence> occurrencesOn(AppState state, DateTime date) {
+    final week = ScheduleDates.weekOf(date, state.config.firstWeekDay);
+    if (week < 1 || week > state.config.totalWeeks) return [];
+    final result = <CourseOccurrence>[];
+    for (final course in state.courses) {
+      final slots = course.allSlots;
+      for (var i = 0; i < slots.length; i++) {
+        final slot = slots[i];
+        if (!slot.isValid ||
+            slot.day != date.weekday ||
+            !slot.weeks.contains(week) ||
+            slot.startSection < 1 ||
+            slot.startSection > state.config.sectionsPerDay ||
+            slot.startSection > state.customTimes.length) {
+          continue;
+        }
+        final row = state.customTimes[slot.startSection - 1];
+        if (row.isEmpty) continue;
+        try {
+          final minutes = timeStringToMinutes(row.first);
+          result.add(
+            CourseOccurrence(
+              course.forSlot(slot),
+              DateTime(
+                date.year,
+                date.month,
+                date.day,
+                minutes ~/ 60,
+                minutes % 60,
+              ),
+              row.first,
+              i,
+            ),
+          );
+        } on FormatException {
+          continue;
+        }
       }
     }
+    result.sort((a, b) => a.start.compareTo(b.start));
+    return result;
+  }
 
-    return null;
+  static List<CourseOccurrence> upcomingOccurrences(
+    AppState state,
+    DateTime now,
+  ) {
+    final lastDate = ScheduleDates.addDays(
+      ScheduleDates.monday(state.config.firstWeekDay),
+      state.config.totalWeeks * 7 - 1,
+    );
+    final firstDate = ScheduleDates.monday(state.config.firstWeekDay);
+    var date = ScheduleDates.day(now);
+    if (date.isBefore(firstDate)) date = firstDate;
+    final result = <CourseOccurrence>[];
+    while (!date.isAfter(lastDate)) {
+      result.addAll(
+        occurrencesOn(state, date).where((c) => c.start.isAfter(now)),
+      );
+      date = ScheduleDates.addDays(date, 1);
+    }
+    return result;
   }
 
   /// 显示下一节课提醒弹窗
@@ -68,10 +96,7 @@ class CourseReminderManager {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         title: Text(
           context.l10n.schedulePageUpcomingClass,
-          style: const TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-          ),
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -92,7 +117,11 @@ class CourseReminderManager {
             // 时间信息
             Row(
               children: [
-                const Icon(Icons.access_time, size: 16, color: Color(0xFF888888)),
+                const Icon(
+                  Icons.access_time,
+                  size: 16,
+                  color: Color(0xFF888888),
+                ),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
@@ -110,7 +139,11 @@ class CourseReminderManager {
               // 位置信息
               Row(
                 children: [
-                  const Icon(Icons.location_on, size: 16, color: Color(0xFF888888)),
+                  const Icon(
+                    Icons.location_on,
+                    size: 16,
+                    color: Color(0xFF888888),
+                  ),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
@@ -161,4 +194,19 @@ class CourseReminderManager {
       ),
     );
   }
+}
+
+class CourseOccurrence {
+  final Course course;
+  final DateTime start;
+  final String startTime;
+  final int slotIndex;
+  const CourseOccurrence(
+    this.course,
+    this.start,
+    this.startTime,
+    this.slotIndex,
+  );
+
+  String get key => '${course.id}:${start.toIso8601String()}:$slotIndex';
 }

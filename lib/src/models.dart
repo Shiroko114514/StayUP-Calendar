@@ -114,6 +114,24 @@ class TimeTableConfig {
 // ─────────────────────────────────────────────
 // 每张课表独立配置
 // ─────────────────────────────────────────────
+/// Calendar arithmetic must not depend on the number of hours in a local day.
+class ScheduleDates {
+  static DateTime day(DateTime date) =>
+      DateTime(date.year, date.month, date.day);
+  static DateTime addDays(DateTime date, int days) =>
+      DateTime(date.year, date.month, date.day + days);
+  static DateTime monday(DateTime date) => addDays(date, 1 - date.weekday);
+  static int weekOf(DateTime date, DateTime firstWeekDay) {
+    final start = monday(firstWeekDay);
+    final delta = DateTime.utc(
+      date.year,
+      date.month,
+      date.day,
+    ).difference(DateTime.utc(start.year, start.month, start.day)).inDays;
+    return (delta / 7).floor() + 1;
+  }
+}
+
 class ScheduleConfig {
   final String name;
   final DateTime firstWeekDay;
@@ -142,13 +160,22 @@ class ScheduleConfig {
   Map<String, dynamic> toJson() => {
     'name': name,
     'firstWeekDay': firstWeekDay.millisecondsSinceEpoch,
+    'firstWeekDate': DateTime.utc(
+      firstWeekDay.year,
+      firstWeekDay.month,
+      firstWeekDay.day,
+    ).toIso8601String(),
     'sectionsPerDay': sectionsPerDay,
     'totalWeeks': totalWeeks,
   };
 
   factory ScheduleConfig.fromJson(Map<String, dynamic> j) => ScheduleConfig(
     name: j['name'] as String,
-    firstWeekDay: DateTime.fromMillisecondsSinceEpoch(j['firstWeekDay'] as int),
+    firstWeekDay: j['firstWeekDate'] is String
+        ? ScheduleDates.day(DateTime.parse(j['firstWeekDate'] as String))
+        : ScheduleDates.day(
+            DateTime.fromMillisecondsSinceEpoch(j['firstWeekDay'] as int),
+          ),
     sectionsPerDay: j['sectionsPerDay'] as int,
     totalWeeks: j['totalWeeks'] as int,
   );
@@ -405,12 +432,41 @@ class AppState extends ChangeNotifier {
       );
     }
 
-    final importedConfig = ScheduleConfig.fromJson(
-      Map<String, dynamic>.from(configRaw),
-    );
-    final importedCourses = coursesRaw
-        .map((e) => Course.fromJson(Map<String, dynamic>.from(e as Map)))
-        .toList();
+    if (jsonMap['format'] != null && jsonMap['format'] != 'stayup.schedule' ||
+        jsonMap['version'] != null && jsonMap['version'] != 1) {
+      throw const FormatException('Unsupported schedule format/version.');
+    }
+    final ScheduleConfig importedConfig;
+    final List<Course> importedCourses;
+    try {
+      importedConfig = ScheduleConfig.fromJson(
+        Map<String, dynamic>.from(configRaw),
+      );
+      importedCourses = coursesRaw
+          .map((e) => Course.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList();
+    } on TypeError {
+      throw const FormatException('Invalid schedule JSON field type.');
+    } on ArgumentError {
+      throw const FormatException('Invalid schedule JSON field value.');
+    }
+
+    if (importedConfig.sectionsPerDay < 1 ||
+        importedConfig.sectionsPerDay > 20 ||
+        importedConfig.totalWeeks < 1 ||
+        importedConfig.totalWeeks > 20 ||
+        importedConfig.firstWeekDay.year < 2020 ||
+        importedConfig.firstWeekDay.year > 2035) {
+      throw const FormatException('Invalid schedule configuration.');
+    }
+    final ids = <int>{};
+    for (final course in importedCourses) {
+      if (course.name.trim().isEmpty ||
+          !ids.add(course.id) ||
+          course.allSlots.any((slot) => !slot.isValid)) {
+        throw const FormatException('Invalid course or duplicate ID.');
+      }
+    }
 
     final fallbackName = '导入课表';
     final candidateName = importedNameOverride ?? importedConfig.name;
@@ -450,6 +506,7 @@ class AppState extends ChangeNotifier {
   void deleteTimeTable(int index) {
     if (allTimeTables.length <= 1) return; // 至少保留一个
     allTimeTables = List.from(allTimeTables)..removeAt(index);
+    if (index < activeTimeTableIndex) activeTimeTableIndex--;
     if (activeTimeTableIndex >= allTimeTables.length) {
       activeTimeTableIndex = allTimeTables.length - 1;
     }
@@ -691,11 +748,14 @@ class TimeSlot {
 // ─────────────────────────────────────────────
 
 class CourseSlot {
-  int day;
-  int startSection;
-  int endSection;
-  int startWeek;
-  int endWeek;
+  final int day;
+  final int startSection;
+  final int endSection;
+  final int startWeek;
+  final int endWeek;
+  final String? teacher;
+  final String? location;
+  final List<int>? _explicitWeeks;
 
   CourseSlot({
     required this.day,
@@ -703,11 +763,29 @@ class CourseSlot {
     required this.endSection,
     required this.startWeek,
     required this.endWeek,
-  });
+    this.teacher,
+    this.location,
+    List<int>? weeks,
+  }) : _explicitWeeks = weeks == null ? null : List.unmodifiable(weeks);
 
-  int get span => (endSection - startSection + 1).clamp(1, 20);
+  int get span => endSection - startSection + 1;
   List<int> get weeks =>
-      List.generate(endWeek - startWeek + 1, (i) => startWeek + i);
+      _explicitWeeks ??
+      (startWeek >= 1 && endWeek <= 20 && startWeek <= endWeek
+          ? List.generate(endWeek - startWeek + 1, (i) => startWeek + i)
+          : const []);
+  bool get isValid =>
+      day >= 1 &&
+      day <= 7 &&
+      startSection >= 1 &&
+      endSection >= startSection &&
+      endSection <= 20 &&
+      startWeek >= 1 &&
+      endWeek <= 20 &&
+      startWeek <= endWeek &&
+      weeks.isNotEmpty &&
+      weeks.every((w) => w >= 1 && w <= 20) &&
+      weeks.toSet().length == weeks.length;
 
   CourseSlot copyWith({
     int? day,
@@ -715,13 +793,33 @@ class CourseSlot {
     int? endSection,
     int? startWeek,
     int? endWeek,
+    String? teacher,
+    String? location,
+    List<int>? weeks,
   }) => CourseSlot(
     day: day ?? this.day,
     startSection: startSection ?? this.startSection,
     endSection: endSection ?? this.endSection,
     startWeek: startWeek ?? this.startWeek,
     endWeek: endWeek ?? this.endWeek,
+    teacher: teacher ?? this.teacher,
+    location: location ?? this.location,
+    weeks:
+        weeks ??
+        ((startWeek != null && startWeek != this.startWeek ||
+                endWeek != null && endWeek != this.endWeek)
+            ? null
+            : _explicitWeeks),
   );
+
+  CourseSlot withWeeks(List<int> values) {
+    final sorted = values.toSet().toList()..sort();
+    return copyWith(
+      startWeek: sorted.first,
+      endWeek: sorted.last,
+      weeks: sorted,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
     'day': day,
@@ -729,6 +827,9 @@ class CourseSlot {
     'endSection': endSection,
     'startWeek': startWeek,
     'endWeek': endWeek,
+    'weeks': weeks,
+    if (teacher != null) 'teacher': teacher,
+    if (location != null) 'location': location,
   };
 
   factory CourseSlot.fromJson(Map<String, dynamic> j) => CourseSlot(
@@ -737,6 +838,9 @@ class CourseSlot {
     endSection: j['endSection'] as int? ?? j['startSection'] as int,
     startWeek: j['startWeek'] as int? ?? 1,
     endWeek: j['endWeek'] as int? ?? 18,
+    teacher: j['teacher'] as String?,
+    location: j['location'] as String?,
+    weeks: (j['weeks'] as List?)?.cast<int>(),
   );
 }
 
@@ -769,8 +873,16 @@ class Course {
       endSection: startSection + span - 1,
       startWeek: startWeek,
       endWeek: endWeek,
+      weeks: weeks,
+      teacher: teacher,
+      location: location,
     ),
-    ...extraSlots,
+    ...extraSlots.map(
+      (slot) => slot.copyWith(
+        teacher: slot.teacher ?? teacher,
+        location: slot.location ?? location,
+      ),
+    ),
   ];
 
   Course({
@@ -791,6 +903,82 @@ class Course {
     this.endWeek = 18,
     this.extraSlots = const [],
   });
+
+  /// A rendering/reminder projection, never use it to overwrite the course.
+  Course forSlot(CourseSlot slot) => Course(
+    id: id,
+    name: name,
+    location: slot.location ?? location,
+    teacher: slot.teacher ?? teacher,
+    credit: credit,
+    note: note,
+    day: slot.day,
+    startSection: slot.startSection,
+    span: slot.span,
+    colorIdx: colorIdx,
+    customColor: customColor,
+    isNonWeek: isNonWeek,
+    weeks: slot.weeks,
+    startWeek: slot.startWeek,
+    endWeek: slot.endWeek,
+  );
+
+  Course withSlots(List<CourseSlot> slots) {
+    final primary = forSlot(slots.first);
+    return Course(
+      id: id,
+      name: name,
+      location: primary.location,
+      teacher: primary.teacher,
+      credit: credit,
+      note: note,
+      day: primary.day,
+      startSection: primary.startSection,
+      span: primary.span,
+      colorIdx: colorIdx,
+      customColor: customColor,
+      isNonWeek: isNonWeek,
+      weeks: primary.weeks,
+      startWeek: primary.startWeek,
+      endWeek: primary.endWeek,
+      extraSlots: slots.skip(1).toList(),
+    );
+  }
+
+  Course moveOccurrences(int fromWeek, int fromDay, int toWeek, int toDay) {
+    if (fromWeek == toWeek && fromDay == toDay) return this;
+    final slots = <CourseSlot>[];
+    final moved = <CourseSlot>[];
+    for (final slot in allSlots) {
+      if (slot.day != fromDay || !slot.weeks.contains(fromWeek)) {
+        slots.add(slot);
+        continue;
+      }
+      final remaining = slot.weeks.where((w) => w != fromWeek).toList();
+      if (remaining.isNotEmpty) slots.add(slot.withWeeks(remaining));
+      moved.add(slot.copyWith(day: toDay).withWeeks([toWeek]));
+    }
+    if (moved.isEmpty) return this;
+    for (final slot in moved) {
+      final index = slots.indexWhere(
+        (other) =>
+            other.day == slot.day &&
+            other.startSection == slot.startSection &&
+            other.endSection == slot.endSection &&
+            other.teacher == slot.teacher &&
+            other.location == slot.location,
+      );
+      if (index == -1) {
+        slots.add(slot);
+      } else {
+        slots[index] = slots[index].withWeeks([
+          ...slots[index].weeks,
+          ...slot.weeks,
+        ]);
+      }
+    }
+    return withSlots(slots);
+  }
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -826,7 +1014,7 @@ class Course {
         ? Color(j['customColor'] as int)
         : null,
     isNonWeek: j['isNonWeek'] as bool? ?? false,
-    weeks: (j['weeks'] as List).cast<int>(),
+    weeks: List<int>.from(j['weeks'] as List),
     startWeek: j['startWeek'] as int? ?? 1,
     endWeek: j['endWeek'] as int? ?? 20,
     extraSlots: (j['extraSlots'] as List? ?? [])

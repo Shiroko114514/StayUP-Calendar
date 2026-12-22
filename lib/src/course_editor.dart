@@ -54,10 +54,6 @@ class _AddCoursePageState extends State<AddCoursePage> {
     }
   }
 
-  String _weekNthLabel(BuildContext context, int week) {
-    return context.l10n.courseEditorWeekNthLabel(week);
-  }
-
   String _sectionNthLabel(BuildContext context, int section) {
     return context.l10n.courseEditorSectionNthLabel(section);
   }
@@ -88,30 +84,12 @@ class _AddCoursePageState extends State<AddCoursePage> {
       _noteCtrl.text   = e.note;
       _customColor     = e.customColor ?? e.effectiveColor;
 
-      // 主时间段
-      final primarySlot = CourseSlot(
-        day: e.day,
-        startSection: e.startSection,
-        endSection: (e.startSection + e.span - 1).clamp(1, cfg.sectionsPerDay),
-        startWeek: e.startWeek,
-        endWeek: e.endWeek,
-      );
-      // 附加时间段
-      final extraSlots = e.extraSlots.map((s) => CourseSlot(
-        day: s.day,
-        startSection: s.startSection,
-        endSection: s.endSection,
-        startWeek: s.startWeek,
-        endWeek: s.endWeek,
-      )).toList();
-
-      _slots = [primarySlot, ...extraSlots];
-
-      // 老师/地点：主时间段用课程本身，附加时间段暂用相同值
-      _teacherCtrls = List.generate(_slots.length,
-          (i) => TextEditingController(text: e.teacher));
-      _locCtrls = List.generate(_slots.length,
-          (i) => TextEditingController(text: e.location));
+      _slots = e.allSlots.map((slot) =>
+          slot.weeks.isEmpty ? slot : slot.withWeeks(slot.weeks)).toList();
+      _teacherCtrls = _slots.map((slot) =>
+          TextEditingController(text: slot.teacher)).toList();
+      _locCtrls = _slots.map((slot) =>
+          TextEditingController(text: slot.location)).toList();
     } else {
       _slots = [
         CourseSlot(
@@ -171,16 +149,16 @@ class _AddCoursePageState extends State<AddCoursePage> {
     }
     final appState = AppStateScope.of(context);
     final color    = _customColor ?? _pickAutoColor(appState.courses);
-    final primary  = _slots[0];
-    final extras   = _slots.length > 1
-        ? _slots.sublist(1).map((s) => CourseSlot(
-              day: s.day,
-              startSection: s.startSection,
-              endSection: s.endSection,
-              startWeek: s.startWeek,
-              endWeek: s.endWeek,
-            )).toList()
-        : <CourseSlot>[];
+    final slots = List.generate(_slots.length, (i) => _slots[i].copyWith(
+      teacher: _teacherCtrls[i].text.trim(),
+      location: _locCtrls[i].text.trim(),
+    ));
+    if (slots.any((slot) => !slot.isValid)) {
+      showAppToast(context, MaterialLocalizations.of(context).dateOutOfRangeLabel);
+      return;
+    }
+    final primary = slots.first;
+    final extras = slots.skip(1).toList();
 
     final course = Course(
       id:           widget.editCourse?.id ?? DateTime.now().millisecondsSinceEpoch,
@@ -302,129 +280,64 @@ class _AddCoursePageState extends State<AddCoursePage> {
     );
   }
 
-  // 周数范围选择器（双轮）
+  // 教学周多选（支持非连续周次）
   void _showWeekRangePicker(int slotIndex) {
-    showModalBottomSheet(
+    final slot = _slots[slotIndex];
+    final maxWeek = AppStateScope.of(context).config.totalWeeks;
+    final weeks = slot.weeks.toSet();
+    final options = {...List.generate(maxWeek, (i) => i + 1), ...weeks}
+        .toList()..sort();
+    showDialog<void>(
       context: context,
-      backgroundColor: ac(context).card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      builder: (_) {
-        int tmpStart = _slots[slotIndex].startWeek;
-        int tmpEnd   = _slots[slotIndex].endWeek;
-        return StatefulBuilder(builder: (ctx, setS) {
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(height: 8),
-              Container(
-                width: 36, height: 4,
-                decoration: BoxDecoration(
-                  color: ac(context).divider,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: Text(context.l10n.cancelAction,
-                        style: const TextStyle(color: Color(0xFFFF3B5C), fontSize: 16)),
-                    ),
-                    Text(context.l10n.courseEditorWeekRangeTitle,
-                        style: TextStyle(
-                            color: ac(context).primaryText,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600)),
-                    TextButton(
-                      onPressed: () {
-                        _updateSlot(slotIndex,
-                            _slots[slotIndex].copyWith(
-                                startWeek: tmpStart, endWeek: tmpEnd));
-                        Navigator.pop(ctx);
-                      },
-                      child: Text(context.l10n.confirmAction,
-                          style: const TextStyle(color: Color(0xFFFF3B5C), fontSize: 16)),
-                    ),
-                  ],
-                ),
-              ),
-              Row(
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: Text(context.l10n.courseEditorWeekRangeTitle),
+          content: SizedBox(
+            width: 320,
+            child: SingleChildScrollView(
+              child: Wrap(
+                spacing: 6,
                 children: [
-                  Expanded(child: Column(children: [
-                    Text(context.l10n.courseEditorStartLabel,
-                        style: TextStyle(color: ac(context).hint, fontSize: 12)),
-                    SizedBox(
-                      height: 200,
-                      child: ListWheelScrollView.useDelegate(
-                        itemExtent: 44, perspective: 0.003, diameterRatio: 1.8,
-                        physics: const FixedExtentScrollPhysics(),
-                        controller: FixedExtentScrollController(
-                            initialItem: tmpStart - 1),
-                        onSelectedItemChanged: (i) =>
-                            setS(() => tmpStart = i + 1),
-                        childDelegate: ListWheelChildBuilderDelegate(
-                          childCount: 20,
-                          builder: (_, i) => Center(
-                            child: Text(_weekNthLabel(context, i + 1),
-                              style: TextStyle(
-                                color: i + 1 == tmpStart
-                                    ? ac(ctx).primaryText
-                                    : ac(ctx).hint,
-                                fontSize: i + 1 == tmpStart ? 17 : 14,
-                                fontWeight: i + 1 == tmpStart
-                                    ? FontWeight.w600
-                                    : FontWeight.w400,
-                              )),
-                          ),
-                        ),
-                      ),
+                  FilterChip(
+                    label: Text(MaterialLocalizations.of(ctx).selectAllButtonLabel),
+                    selected: weeks.length == options.length,
+                    onSelected: (selected) => setS(() {
+                      weeks.clear();
+                      if (selected) weeks.addAll(options);
+                    }),
+                  ),
+                  for (final week in options)
+                    FilterChip(
+                      label: Text('$week'),
+                      selected: weeks.contains(week),
+                      onSelected: (selected) => setS(() {
+                        if (selected) {
+                          weeks.add(week);
+                        } else {
+                          weeks.remove(week);
+                        }
+                      }),
                     ),
-                  ])),
-                  Expanded(child: Column(children: [
-                    Text(context.l10n.courseEditorEndLabel,
-                        style: TextStyle(color: ac(context).hint, fontSize: 12)),
-                    SizedBox(
-                      height: 200,
-                      child: ListWheelScrollView.useDelegate(
-                        itemExtent: 44, perspective: 0.003, diameterRatio: 1.8,
-                        physics: const FixedExtentScrollPhysics(),
-                        controller: FixedExtentScrollController(
-                            initialItem: tmpEnd - 1),
-                        onSelectedItemChanged: (i) => setS(() => tmpEnd = i + 1),
-                        childDelegate: ListWheelChildBuilderDelegate(
-                          childCount: 20,
-                          builder: (_, i) => Center(
-                            child: Text(_weekNthLabel(context, i + 1),
-                              style: TextStyle(
-                                color: i + 1 == tmpEnd
-                                    ? ac(ctx).primaryText
-                                    : ac(ctx).hint,
-                                fontSize: i + 1 == tmpEnd ? 17 : 14,
-                                fontWeight: i + 1 == tmpEnd
-                                    ? FontWeight.w600
-                                    : FontWeight.w400,
-                              )),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ])),
                 ],
               ),
-              const SizedBox(height: 24),
-            ],
-          );
-        });
-      },
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx),
+                child: Text(context.l10n.cancelAction)),
+            TextButton(
+              onPressed: weeks.isEmpty ? null : () {
+                _updateSlot(slotIndex, slot.withWeeks(weeks.toList()));
+                Navigator.pop(ctx);
+              },
+              child: Text(context.l10n.confirmAction),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
-  // 节次范围选择器（开始节 + 结束节）
   void _showSectionPicker(int slotIndex) {
     final cfg = AppStateScope.of(context).config;
     final maxSec = cfg.sectionsPerDay;
@@ -632,9 +545,14 @@ class _AddCoursePageState extends State<AddCoursePage> {
           children: [
             Text(label,
                 style: TextStyle(color: colors.primaryText, fontSize: 16)),
-            const Spacer(),
-            Text(value,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(value,
+                textAlign: TextAlign.end,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: colors.hint, fontSize: 15)),
+            ),
             const SizedBox(width: 4),
             Icon(Icons.chevron_right, color: colors.hint, size: 18),
           ],
@@ -693,7 +611,7 @@ class _AddCoursePageState extends State<AddCoursePage> {
             _buildTapRow(
               context,
               context.l10n.courseEditorWeeksLabel,
-              '${_weekNthLabel(context, slot.startWeek)} - ${_weekNthLabel(context, slot.endWeek)}',
+              slot.weeks.join(', '),
               () => _showWeekRangePicker(i),
             ),
             _buildTapRow(

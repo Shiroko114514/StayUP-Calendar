@@ -172,8 +172,7 @@ class _ScheduleDataPageState extends State<ScheduleDataPage> {
 
     // 计算当前周（基于当前课表的第一周日期）
     final now = DateTime.now();
-    final diff = now.difference(cfg.firstWeekDay).inDays;
-    final autoWeek = (diff ~/ 7 + 1).clamp(1, cfg.totalWeeks);
+    final autoWeek = ScheduleDates.weekOf(now, cfg.firstWeekDay).clamp(1, cfg.totalWeeks);
     final displayWeek = autoWeek;
 
     return Scaffold(
@@ -402,33 +401,16 @@ class _AdjustCoursePageState extends State<AdjustCoursePage> {
 
   void _confirm() {
     final s = AppStateScope.of(context);
-    // 计算 fromDate 是第几周第几天
-    final diff = _fromDate.difference(s.config.firstWeekDay).inDays;
-    final fromWeek = diff ~/ 7 + 1;
-    final fromDay  = _fromDate.weekday; // 1=周一
-
-    final diff2 = _toDate.difference(s.config.firstWeekDay).inDays;
-    final toWeek = diff2 ~/ 7 + 1;
-    final toDay  = _toDate.weekday;
-
-    // 将 fromDay 的课程复制到 toDay（同周内交换）
-    final newCourses = s.courses.map((c) {
-      if (c.weeks.contains(fromWeek) && c.day == fromDay) {
-        final newWeeks = c.weeks.toList();
-        newWeeks.remove(fromWeek);
-        if (!newWeeks.contains(toWeek)) newWeeks.add(toWeek);
-        newWeeks.sort();
-        return Course(
-          id: c.id, name: c.name, location: c.location,
-          teacher: c.teacher, credit: c.credit, note: c.note,
-          day: c.day == fromDay ? toDay : c.day,
-          startSection: c.startSection, span: c.span,
-          colorIdx: c.colorIdx, isNonWeek: c.isNonWeek,
-          weeks: newWeeks, startWeek: c.startWeek, endWeek: c.endWeek,
-        );
-      }
-      return c;
-    }).toList();
+    final fromWeek = ScheduleDates.weekOf(_fromDate, s.config.firstWeekDay);
+    final toWeek = ScheduleDates.weekOf(_toDate, s.config.firstWeekDay);
+    if (fromWeek < 1 || toWeek < 1 ||
+        fromWeek > s.config.totalWeeks || toWeek > s.config.totalWeeks) {
+      showAppToast(context, MaterialLocalizations.of(context).dateOutOfRangeLabel);
+      return;
+    }
+    final newCourses = s.courses.map((course) => course.moveOccurrences(
+      fromWeek, _fromDate.weekday, toWeek, _toDate.weekday,
+    )).toList();
     s.replaceCourses(newCourses);
 
     Navigator.pop(context);

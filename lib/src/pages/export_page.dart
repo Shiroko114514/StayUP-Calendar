@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../common_widgets.dart';
@@ -20,6 +21,7 @@ class _ExportPageState extends State<ExportPage> {
     label: 'JSON',
     extensions: <String>['json'],
     mimeTypes: <String>['application/json', 'text/json'],
+    uniformTypeIdentifiers: <String>['public.json'],
   );
 
   Future<String?> _pickExportPath(String suggestedName) async {
@@ -47,17 +49,25 @@ class _ExportPageState extends State<ExportPage> {
         : '${scheduleName.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')}.json';
 
     try {
-      final exportPath = await _pickExportPath(suggested);
-      if (exportPath == null || !mounted) return;
-
       final payload = appState.exportActiveScheduleJson();
       final pretty = const JsonEncoder.withIndent('  ').convert(payload);
-      final file = XFile.fromData(
-        utf8.encode(pretty),
-        mimeType: 'application/json',
-        name: suggested,
-      );
-      await file.saveTo(exportPath);
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+        final saved = await const MethodChannel('stayup/schedule_export')
+            .invokeMethod<bool>('exportJson', {
+              'name': suggested,
+              'content': pretty,
+            });
+        if (saved != true) return;
+      } else {
+        final exportPath = await _pickExportPath(suggested);
+        if (exportPath == null || !mounted) return;
+        final file = XFile.fromData(
+          utf8.encode(pretty),
+          mimeType: 'application/json',
+          name: suggested,
+        );
+        await file.saveTo(exportPath);
+      }
       if (!mounted) return;
       showAppToast(context, context.l10n.exportJsonSuccess);
     } catch (_) {
@@ -92,7 +102,7 @@ class _ExportPageState extends State<ExportPage> {
     }
 
     final match = RegExp(
-      r'^(\\d{4})(?:\\s+)?(Spring|Fall|Autumn|春|秋)$',
+      r'^(\d{4})(?:\s+)?(Spring|Fall|Autumn|春|秋)$',
       caseSensitive: false,
     ).firstMatch(rawName);
     if (match == null) return rawName;
@@ -101,10 +111,9 @@ class _ExportPageState extends State<ExportPage> {
     final seasonToken = (match.group(2) ?? '').toLowerCase();
     if (year == null) return rawName;
 
-    final season =
-        (seasonToken == 'spring' || seasonToken == '春')
-            ? l10n.schoolImportSeasonSpringShort
-            : l10n.schoolImportSeasonFallShort;
+    final season = (seasonToken == 'spring' || seasonToken == '春')
+        ? l10n.schoolImportSeasonSpringShort
+        : l10n.schoolImportSeasonFallShort;
     return '$year$season';
   }
 
@@ -157,13 +166,21 @@ class _ExportPageState extends State<ExportPage> {
           SettingRow(
             label: context.l10n.exportCurrentScheduleJsonAction,
             onTap: _exportCurrentSchedule,
-            trailing: Icon(Icons.chevron_right, color: ac(context).hint, size: 18),
+            trailing: Icon(
+              Icons.chevron_right,
+              color: ac(context).hint,
+              size: 18,
+            ),
           ),
           SettingRow(
             label: context.l10n.importScheduleFromJsonAction,
             showDivider: false,
             onTap: _importFromJson,
-            trailing: Icon(Icons.chevron_right, color: ac(context).hint, size: 18),
+            trailing: Icon(
+              Icons.chevron_right,
+              color: ac(context).hint,
+              size: 18,
+            ),
           ),
         ]),
         Container(
@@ -175,7 +192,11 @@ class _ExportPageState extends State<ExportPage> {
           ),
           child: Text(
             context.l10n.importJsonNotice,
-            style: TextStyle(color: ac(context).hint, fontSize: 13, height: 1.5),
+            style: TextStyle(
+              color: ac(context).hint,
+              fontSize: 13,
+              height: 1.5,
+            ),
           ),
         ),
       ],

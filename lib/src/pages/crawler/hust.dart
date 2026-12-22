@@ -303,36 +303,31 @@ class HustImporter extends SchoolImporter {
 
       CourseSlot? parseSlot(dynamic tr) {
         try {
-          return CourseSlot(
+          final slot = CourseSlot(
             day: int.parse(tr['XQS'].toString()),
             startSection: int.parse(tr['QSJC'].toString()),
             endSection: int.parse(tr['JSJC'].toString()),
             startWeek: int.parse(tr['QSZC'].toString()),
             endWeek: int.parse(tr['JSZC'].toString()),
+            teacher: tr['XM']?.toString() ?? '',
+            location: tr['JSMC']?.toString() ?? '',
           );
+          return slot.isValid ? slot : null;
         } catch (_) {
           return null;
         }
       }
 
-      final first = parseSlot(trs[0]);
-      if (first == null) {
-        continue;
-      }
-
-      final extras = <CourseSlot>[];
-      for (int i = 1; i < trs.length; i++) {
-        final slot = parseSlot(trs[i]);
-        if (slot != null) {
-          extras.add(slot);
-        }
-      }
+      final slots = trs.map(parseSlot).whereType<CourseSlot>().toList();
+      if (slots.isEmpty) continue;
+      final first = slots.first;
+      final extras = slots.skip(1).toList();
 
       courses.add(Course(
         id: nextId++,
         name: name,
-        teacher: trs[0]['XM']?.toString() ?? '',
-        location: trs[0]['JSMC']?.toString() ?? '',
+        teacher: first.teacher ?? '',
+        location: first.location ?? '',
         day: first.day,
         startSection: first.startSection,
         span: first.endSection - first.startSection + 1,

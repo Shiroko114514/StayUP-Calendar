@@ -17,24 +17,25 @@ class SchedulePage extends StatefulWidget {
   State<SchedulePage> createState() => _SchedulePageState();
 }
 
-class _SchedulePageState extends State<SchedulePage> {
+class _SchedulePageState extends State<SchedulePage> with WidgetsBindingObserver {
   int _currentWeek = 1;
   late final PageController _pageController;
-  final DateTime _today = DateTime.now();
+  DateTime _today = DateTime.now();
   int _lastActiveIndex = -1; // 追踪课表切换
 
   // 课前提醒相关
   late Timer _reminderTimer;
-  int? _lastRemindedCourseId; // 追踪最后一次提醒的课程 ID
-  DateTime? _lastRemindTime; // 追踪最后一次提醒的时间，防止同课程频繁提醒
+  final Map<String, DateTime> _remindedOccurrences = {};
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _pageController = PageController(initialPage: _currentWeek - 1);
     // 启动定时器，每分钟检查一次是否需要提醒（仅在功能开启时）
     _reminderTimer = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (mounted) {
+      if (mounted && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        _refreshClock();
         _checkAndShowReminder();
       }
     });
@@ -49,34 +50,57 @@ class _SchedulePageState extends State<SchedulePage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final idx = AppStateScope.of(context).activeScheduleIndex;
-    if (_lastActiveIndex != -1 && idx != _lastActiveIndex) {
-      // 课表切换，重置到第1周
-      setState(() => _currentWeek = 1);
-      _pageController.jumpToPage(0);
+    final state = AppStateScope.of(context);
+    final idx = state.activeScheduleIndex;
+    final switched = _lastActiveIndex != -1 && idx != _lastActiveIndex;
+    final targetWeek = switched ? 1 : _currentWeek.clamp(1, state.config.totalWeeks);
+    if (switched) _remindedOccurrences.clear();
+    if (targetWeek != _currentWeek) {
+      _currentWeek = targetWeek;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _pageController.hasClients) {
+          _pageController.jumpToPage(_currentWeek - 1);
+        }
+      });
     }
     _lastActiveIndex = idx;
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pageController.dispose();
     _reminderTimer.cancel(); // 停止提醒定时器
     super.dispose();
   }
 
   int get _todayCol => _today.weekday;
-  // week1Monday 由当前课表的 firstWeekDay 决定
-  DateTime _week1MondayFor(DateTime firstWeekDay) {
-    // 找到 firstWeekDay 所在周的周一
-    return firstWeekDay.subtract(Duration(days: firstWeekDay.weekday - 1));
+  DateTime get _currentWeekMonday => ScheduleDates.addDays(
+    ScheduleDates.monday(AppStateScope.of(context).config.firstWeekDay),
+    (_currentWeek - 1) * 7,
+  );
+
+  void _refreshClock({bool forceSync = false}) {
+    final now = DateTime.now();
+    final changedDay = ScheduleDates.day(now) != ScheduleDates.day(_today);
+    setState(() => _today = now);
+    if (changedDay) {
+      _remindedOccurrences.removeWhere((_, start) =>
+          start.isBefore(ScheduleDates.day(now)));
+    }
+    if (changedDay || forceSync) {
+      unawaited(LocalNotificationService.instance.syncCourseReminderSchedules(
+        AppStateScope.of(context),
+      ));
+    }
   }
 
-  DateTime get _currentWeekMonday {
-    final cfg = AppStateScope.of(context).config;
-    return _week1MondayFor(
-      cfg.firstWeekDay,
-    ).add(Duration(days: (_currentWeek - 1) * 7));
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      _refreshClock(forceSync: true);
+      _checkAndShowReminder();
+    }
   }
 
   int _currentSectionIdx(List<List<String>> customTimes) {
@@ -100,79 +124,25 @@ class _SchedulePageState extends State<SchedulePage> {
     // 检查功能是否开启
     if (reminderMinutes <= 0) return;
 
-    final courses = appState.courses;
-    final customTimes = appState.customTimes;
-    final cfg = appState.config;
-
-    // 计算今天是第几周
-    final week1Monday = _week1MondayFor(cfg.firstWeekDay);
-    final daysSinceWeek1Monday = _today.difference(week1Monday).inDays;
-    final todayWeek = (daysSinceWeek1Monday ~/ 7) + 1;
-
-    // 获取下一节课程
-    final nextCourse = CourseReminderManager.getNextUpcomingCourse(
-      courses,
-      _today,
-      todayWeek,
-      _todayCol,
-      customTimes,
-      reminderMinutes,
-    );
-
-    if (nextCourse != null) {
-      // 防止同一课程频繁提醒（同一天只提醒一次）
-      final today = DateTime(_today.year, _today.month, _today.day);
-      if (_lastRemindedCourseId == nextCourse.id &&
-          _lastRemindTime != null &&
-          DateTime(
-                _lastRemindTime!.year,
-                _lastRemindTime!.month,
-                _lastRemindTime!.day,
-              ) ==
-              today) {
-        // 同一课程已在今天提醒过，跳过
-        return;
+    final now = DateTime.now();
+    final occurrences = [
+      ...CourseReminderManager.occurrencesOn(appState, now),
+      ...CourseReminderManager.occurrencesOn(appState, ScheduleDates.addDays(now, 1)),
+    ];
+    for (final occurrence in occurrences) {
+      final remaining = occurrence.start.difference(now);
+      if (remaining <= Duration.zero ||
+          remaining > Duration(minutes: reminderMinutes) ||
+          _remindedOccurrences.containsKey(occurrence.key)) {
+        continue;
       }
-
-      // 更新追踪信息
-      _lastRemindedCourseId = nextCourse.id;
-      _lastRemindTime = DateTime.now();
-
-      // 计算距离上课的分钟数和开始时间
-      final nowMinutes = DateTime.now().hour * 60 + DateTime.now().minute;
-      final startTimeStr = customTimes[nextCourse.startSection - 1][0];
-      final startMinutes = CourseReminderManager.timeStringToMinutes(
-        startTimeStr,
-      );
-      final minutesUntilClass = startMinutes - nowMinutes;
-
-      final notificationLocation = nextCourse.location.isNotEmpty
-          ? nextCourse.location
-          : context.l10n.courseReminderLocationUnknown;
-      final notificationBody = context.l10n.courseReminderNotificationBody(
-        reminderMinutes,
-        notificationLocation,
-        nextCourse.name,
-      );
-      final notificationId =
-          '${nextCourse.id}-${today.year}${today.month}${today.day}'.hashCode &
-          0x7fffffff;
-      unawaited(
-        LocalNotificationService.instance.showCourseReminder(
-          notificationId: notificationId,
-          title: '要上课了！',
-          body: notificationBody,
-        ),
-      );
-
-      // 显示提醒弹窗
       if (!mounted) return;
+      _remindedOccurrences[occurrence.key] = occurrence.start;
       CourseReminderManager.showUpcomingClassReminder(
-        context,
-        nextCourse,
-        minutesUntilClass,
-        startTimeStr,
+        context, occurrence.course, (remaining.inSeconds / 60).ceil(),
+        occurrence.startTime,
       );
+      break;
     }
   }
 
@@ -212,58 +182,18 @@ class _SchedulePageState extends State<SchedulePage> {
                 },
                 itemBuilder: (context, page) {
                   final week = page + 1;
-                  final weekMonday = _week1MondayFor(
-                    cfg.firstWeekDay,
-                  ).add(Duration(days: (week - 1) * 7));
-                  var visibleForWeek = courses
-                      .where((c) => c.weeks.contains(week))
-                      .toList();
-                  if (!showNonWeek) {
-                    visibleForWeek = visibleForWeek
-                        .where((c) => !c.isNonWeek)
-                        .toList();
-                  }
-                  List<Course> getCoursesAt(int day, int section) {
-                    final result = <Course>[];
-                    // 主时间段
-                    for (final c in visibleForWeek) {
-                      if (c.day == day &&
-                          section >= c.startSection &&
-                          section < c.startSection + c.span) {
-                        result.add(c);
-                      }
-                    }
-                    // 附加时间段：包装成虚拟 Course 供网格渲染
-                    for (final c in courses) {
-                      for (final s in c.extraSlots) {
-                        if (s.weeks.contains(week) &&
-                            s.day == day &&
-                            section >= s.startSection &&
-                            section < s.startSection + s.span) {
-                          result.add(
-                            Course(
-                              id: c.id,
-                              name: c.name,
-                              location: c.location,
-                              teacher: c.teacher,
-                              credit: c.credit,
-                              note: c.note,
-                              day: s.day,
-                              startSection: s.startSection,
-                              span: s.span,
-                              colorIdx: c.colorIdx,
-                              customColor: c.customColor,
-                              isNonWeek: c.isNonWeek,
-                              weeks: s.weeks,
-                              startWeek: s.startWeek,
-                              endWeek: s.endWeek,
-                            ),
-                          );
-                        }
-                      }
-                    }
-                    return result;
-                  }
+                  final weekMonday = ScheduleDates.addDays(
+                    ScheduleDates.monday(cfg.firstWeekDay), (week - 1) * 7);
+                  final visibleForWeek = <Course>[
+                    for (final course in courses)
+                      if (showNonWeek || !course.isNonWeek)
+                        for (final slot in course.allSlots)
+                          if (slot.isValid && slot.weeks.contains(week)) course.forSlot(slot),
+                  ];
+                  List<Course> getCoursesAt(int day, int section) =>
+                    visibleForWeek.where((course) => course.day == day &&
+                      section >= course.startSection &&
+                      section < course.startSection + course.span).toList();
 
                   return Column(
                     children: [
@@ -278,7 +208,8 @@ class _SchedulePageState extends State<SchedulePage> {
                           currentWeek: week,
                           courses: courses,
                           visibleCourses: visibleForWeek,
-                          currentSectionIdx: _currentSectionIdx(customTimes),
+                          currentSectionIdx: ScheduleDates.monday(_today) == weekMonday
+                              ? _currentSectionIdx(customTimes) : -1,
                           todayCol: _todayCol,
                           getCoursesAt: getCoursesAt,
                           onCourseTap: (c) => _showDetailSheet(context, c),
@@ -348,13 +279,14 @@ class _SchedulePageState extends State<SchedulePage> {
         },
         onEdit: () {
           final appState = AppStateScope.of(context);
+          final original = appState.courses.firstWhere((c) => c.id == course.id);
           Navigator.pop(context);
           Navigator.push(
             context,
             MaterialPageRoute(
               fullscreenDialog: true,
               builder: (_) => AddCoursePage(
-                editCourse: course,
+                editCourse: original,
                 onEdit: (updated) => appState.editCourse(updated),
               ),
             ),
@@ -422,7 +354,7 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final thisWeekMonday = today.subtract(Duration(days: today.weekday - 1));
+    final thisWeekMonday = ScheduleDates.monday(today);
     final isThisWeek =
         weekMonday.year == thisWeekMonday.year &&
         weekMonday.month == thisWeekMonday.month &&
@@ -600,7 +532,7 @@ class _DayHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final thisWeekMonday = today.subtract(Duration(days: today.weekday - 1));
+    final thisWeekMonday = ScheduleDates.monday(today);
     final isCurrentWeek =
         weekMonday.year == thisWeekMonday.year &&
         weekMonday.month == thisWeekMonday.month &&
@@ -636,7 +568,7 @@ class _DayHeader extends StatelessWidget {
           ...List.generate(visibleDays, (i) {
             final col = i + 1;
             final isToday = isCurrentWeek && col == todayCol;
-            final date = weekMonday.add(Duration(days: i));
+            final date = ScheduleDates.addDays(weekMonday, i);
             return Expanded(
               child: Container(
                 padding: const EdgeInsets.symmetric(vertical: 8),
