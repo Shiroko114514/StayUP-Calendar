@@ -7,11 +7,11 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Release version X.Y.Z (leave empty to increment patch).
+        description: Release version X.Y.Z (e.g. 0.2.3; empty increments pubspec patch).
         required: false
         type: string
       build_number:
-        description: Build number (leave empty to increment).
+        description: Positive integer build number (e.g. 127; empty auto-increments).
         required: false
         type: string
 

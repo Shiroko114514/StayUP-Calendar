@@ -19,8 +19,6 @@ def next_version(current, current_build, mode, requested_version="", requested_b
         else:
             major, minor, patch = map(int, current.split("."))
             version = f"{major}.{minor}.{patch + 1}"
-        if tuple(map(int, version.split("."))) < tuple(map(int, current.split("."))):
-            raise ValueError("Release version cannot be lower than pubspec version")
     elif mode == "nightly" and not requested_version:
         version = current
     else:
@@ -51,6 +49,8 @@ def main():
         match[1], int(match[2]), args.mode,
         os.environ.get("REQUESTED_VERSION", ""), os.environ.get("REQUESTED_BUILD", ""),
     )
+    if args.mode == "release" and tuple(map(int, version.split("."))) < tuple(map(int, match[1].split("."))):
+        print(f"::warning::Manually selected version {version} is lower than the reserved pubspec version {match[1]}. Verify it is a valid upgrade from the last published version.")
     tag = f"v{version}"
     if args.mode == "release":
         existing = subprocess.run(

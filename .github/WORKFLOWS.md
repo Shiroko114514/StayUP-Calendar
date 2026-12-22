@@ -13,8 +13,8 @@
 - 静态分析阻止 error 和 warning，现有 SDK 弃用 info 暂不阻止发布；全部 Flutter 测试仍需通过。
 - Release 支持 X.Y.Z 或 vX.Y.Z；为空时递增 patch。iOS 仅使用纯数字 X.Y.Z；Android 保留提交 SHA 后缀。
 - Release 同一默认分支的发布任务串行排队。版本预留作为 Release 的内部 job，从最新默认分支预留版本并提交 pubspec.yaml，之后所有步骤使用返回的完整提交 SHA。
-- build number 必须大于 pubspec.yaml 中的当前值且不超过 2100000000；Release 不能降低版本或复用已有 tag。
-- 当前 pubspec 与历史 Git tags/CHANGELOG 存在版本不一致。工作流不会擅自迁移版本历史，也不会覆盖已经存在的 tag。正式发布前请确认需要的版本号。
+- build number 必须大于 pubspec.yaml 中的当前值且不超过 2100000000；Release 不能复用已有 tag。手动指定版本可低于 pubspec 中预留的版本（例如纠正未成功发布的版本）；此时会提示确认该版本能够从实际已发布版本升级，但 build number 仍须递增。
+- pubspec 中预留的版本可能与实际已公开的 Release 或历史 Git tags/CHANGELOG 不一致。工作流不会擅自迁移版本历史，也不会覆盖已经存在的 tag。正式发布前请确认需要的版本号。
 - GitHub Actions 需要有权限向默认分支推送版本提交。如果分支保护拒绝 bot 推送，预留阶段会失败而不会绕过保护；需调整仓库保护规则或改用人工合并版本 PR 的发布策略。
 
 ## 签名与分发
