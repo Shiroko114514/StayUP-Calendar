@@ -16,6 +16,16 @@ subprojects {
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
 subprojects {
+    afterEvaluate {
+        extensions.findByName("android")?.let { androidExtension ->
+            androidExtension.javaClass.getMethod(
+                "setCompileSdk",
+                Int::class.javaPrimitiveType,
+            ).invoke(androidExtension, 36)
+        }
+    }
+}
+subprojects {
     project.evaluationDependsOn(":app")
 }
 
