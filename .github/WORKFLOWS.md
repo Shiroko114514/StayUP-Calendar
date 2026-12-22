@@ -5,24 +5,21 @@
 | 工作流 | 触发方式 | 作用 |
 |---|---|---|
 | CI | Push、Pull Request、手动 | 锁定依赖，静态分析，运行测试；不修改版本或发布 |
-| Nightly CI | 默认分支手动运行 | 预留全局 build number、检查代码、生成 Android arm64 Debug APK |
 | Release | 默认分支手动运行 | 预留版本、检查代码、并行构建签名 APK/IPA、发布 GitHub Release、上传 TestFlight |
-
-Nightly 不设定时任务，避免无人值守地消耗构建号和 runner 配额。
 
 ## 版本与提交
 
 - Flutter SDK 统一为 3.50.4，Java 17，Android SDK 36；Gradle/AGP 版本由仓库中 Android 配置决定。依赖通过 `flutter pub get --enforce-lockfile` 严格锁定。
 - 静态分析阻止 error 和 warning，现有 SDK 弃用 info 暂不阻止发布；全部 Flutter 测试仍需通过。
 - Release 支持 X.Y.Z 或 vX.Y.Z；为空时递增 patch。iOS 仅使用纯数字 X.Y.Z；Android 保留提交 SHA 后缀。
-- 两个分发流程共用一个排队组，执行完才会开始下一个。每次从最新默认分支预留版本并提交 pubspec.yaml，之后所有步骤使用返回的完整提交 SHA。
+- Release 同一默认分支的发布任务串行排队。版本预留作为 Release 的内部 job，从最新默认分支预留版本并提交 pubspec.yaml，之后所有步骤使用返回的完整提交 SHA。
 - build number 必须大于 pubspec.yaml 中的当前值且不超过 2100000000；Release 不能降低版本或复用已有 tag。
 - 当前 pubspec 与历史 Git tags/CHANGELOG 存在版本不一致。工作流不会擅自迁移版本历史，也不会覆盖已经存在的 tag。正式发布前请确认需要的版本号。
 - GitHub Actions 需要有权限向默认分支推送版本提交。如果分支保护拒绝 bot 推送，预留阶段会失败而不会绕过保护；需调整仓库保护规则或改用人工合并版本 PR 的发布策略。
 
 ## 签名与分发
 
-Android 现有三个 Secrets 保持不变：ANDROID_KEYSTORE_BASE64、ANDROID_STORE_PASSWORD、ANDROID_KEY_ALIAS。可选 ANDROID_KEY_PASSWORD 用于不同的私钥密码，留空时使用 store password。Release 必须配置完整，Nightly 仅允许全部未配置时回退 debug signing；该 APK 不一定可以覆盖安装正式版。
+Android 现有三个 Secrets 保持不变：ANDROID_KEYSTORE_BASE64、ANDROID_STORE_PASSWORD、ANDROID_KEY_ALIAS。可选 ANDROID_KEY_PASSWORD 用于不同的私钥密码，留空时使用 store password。Release 必须配置完整。
 
 iOS 继续使用 IOS_DISTRIBUTION_CERT_BASE64、IOS_DISTRIBUTION_CERT_PASSWORD、IOS_APPSTORE_PROFILE_BASE64、IOS_TEAM_ID、IOS_APPSTORE_PROFILE_NAME。TestFlight 使用 APPSTORE_ISSUER_ID、APPSTORE_API_KEY_ID、APPSTORE_API_PRIVATE_KEY。
 
