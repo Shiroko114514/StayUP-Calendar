@@ -1,0 +1,76 @@
+name: Reserve distribution version
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+on:
+  workflow_call:
+    inputs:
+      mode:
+        required: true
+        type: string
+      version:
+        required: false
+        type: string
+      build_number:
+        required: false
+        type: string
+    outputs:
+      version:
+        value: ${{ jobs.prepare.outputs.version }}
+      build_number:
+        value: ${{ jobs.prepare.outputs.build_number }}
+      tag:
+        value: ${{ jobs.prepare.outputs.tag }}
+      commit_sha:
+        value: ${{ jobs.prepare.outputs.commit_sha }}
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      build_number: ${{ steps.version.outputs.build_number }}
+      tag: ${{ steps.version.outputs.tag }}
+      commit_sha: ${{ steps.push.outputs.commit_sha }}
+    steps:
+      - name: Require default branch
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]; then
+            echo "::error::Distribution must be dispatched from the default branch."
+            exit 1
+          fi
+
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+
+      - name: Validate and reserve version
+        id: version
+        env:
+          MODE: ${{ inputs.mode }}
+          REQUESTED_VERSION: ${{ inputs.version }}
+          REQUESTED_BUILD: ${{ inputs.build_number }}
+        run: python3 .github/scripts/prepare_version.py --mode "$MODE"
+
+      - name: Commit and push version
+        id: push
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pubspec.yaml
+          git commit -m "chore: Reserve $VERSION (build $BUILD_NUMBER)"
+          git push origin "HEAD:refs/heads/$DEFAULT_BRANCH"
+          echo "commit_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"

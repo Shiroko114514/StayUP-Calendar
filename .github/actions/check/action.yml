@@ -1,0 +1,11 @@
+name: Quality checks
+description: Run version script tests, static analysis and Flutter tests
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: python3 -B -m unittest discover -s .github/scripts -p 'test_*.py' -v
+    - shell: bash
+      run: flutter analyze --no-pub --no-fatal-infos
+    - shell: bash
+      run: flutter test --no-pub

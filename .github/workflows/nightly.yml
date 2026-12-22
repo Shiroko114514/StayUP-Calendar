@@ -7,176 +7,76 @@ on:
   workflow_dispatch:
     inputs:
       build_number:
-        description: Build number (versionCode) to use. Leave empty to auto-increment.
+        description: Build number (leave empty to increment).
         required: false
         type: string
 
 concurrency:
-  group: pubspec-build-bump-${{ github.event.repository.default_branch }}
+  group: distribution-${{ github.event.repository.default_branch }}
   cancel-in-progress: false
+  queue: max
 
 permissions:
-  contents: write
-  actions: read
-  pull-requests: read
+  contents: read
 
 jobs:
-  ci:
+  prepare:
+    permissions:
+      contents: write
+    uses: ./.github/workflows/_prepare.yml
+    with:
+      mode: nightly
+      build_number: ${{ inputs.build_number }}
+
+  build:
+    needs: prepare
     runs-on: ubuntu-latest
-
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
-          fetch-depth: 0
+          ref: ${{ needs.prepare.outputs.commit_sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup-android
+      - uses: ./.github/actions/setup-flutter
+      - uses: ./.github/actions/check
 
-      - name: Bump pubspec build number
-        id: bump_build
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          VERSION_LINE="$(grep -E '^version:' pubspec.yaml | awk '{print $2}')"
-          if [ -z "$VERSION_LINE" ]; then
-            echo "Failed to read version from pubspec.yaml" >&2
-            exit 1
-          fi
-
-          BASE_VERSION="${VERSION_LINE%%+*}"
-          if [ "$BASE_VERSION" = "$VERSION_LINE" ]; then
-            echo "pubspec.yaml version must include build number suffix (+N). Got: $VERSION_LINE" >&2
-            exit 1
-          fi
-
-          CURRENT_BUILD_NUMBER="${VERSION_LINE##*+}"
-          if ! [[ "$CURRENT_BUILD_NUMBER" =~ ^[0-9]+$ ]]; then
-            echo "Invalid build number in pubspec.yaml version: $VERSION_LINE" >&2
-            exit 1
-          fi
-
-          MANUAL_BUILD_NUMBER="${{ github.event.inputs.build_number || '' }}"
-          if [ -n "$MANUAL_BUILD_NUMBER" ]; then
-            if ! [[ "$MANUAL_BUILD_NUMBER" =~ ^[0-9]+$ ]]; then
-              echo "Invalid build number input: $MANUAL_BUILD_NUMBER" >&2
-              exit 1
-            fi
-            NEXT_BUILD_NUMBER="$MANUAL_BUILD_NUMBER"
-          else
-            NEXT_BUILD_NUMBER=$((CURRENT_BUILD_NUMBER + 1))
-          fi
-
-          if [ "$NEXT_BUILD_NUMBER" != "$CURRENT_BUILD_NUMBER" ]; then
-            NEXT_VERSION="${BASE_VERSION}+${NEXT_BUILD_NUMBER}"
-            sed -i "s/^version: .*/version: ${NEXT_VERSION}/" pubspec.yaml
-
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add pubspec.yaml
-            git commit -m "chore: Bump build number to ${NEXT_BUILD_NUMBER}"
-
-            TARGET_BRANCH="${GITHUB_REF_NAME}"
-            if [ -z "$TARGET_BRANCH" ]; then
-              TARGET_BRANCH="${{ github.event.repository.default_branch }}"
-            fi
-            git push origin "HEAD:${TARGET_BRANCH}"
-          else
-            echo "Build number unchanged: ${NEXT_BUILD_NUMBER}"
-          fi
-
-          echo "BUILD_NUMBER=${NEXT_BUILD_NUMBER}" >> "$GITHUB_OUTPUT"
-
-      - name: Setup Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-          cache: gradle
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: "3.50.4"
-          cache: true
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Compute build metadata
-        id: build_meta
-        shell: bash
-        run: |
-          set -euo pipefail
-          VERSION_LINE="$(grep -E '^version:' pubspec.yaml | awk '{print $2}')"
-          if [ -z "$VERSION_LINE" ]; then
-            echo "Failed to read version from pubspec.yaml" >&2
-            exit 1
-          fi
-
-          BASE_VERSION="${VERSION_LINE%%+*}"
-          if [ "$BASE_VERSION" = "$VERSION_LINE" ]; then
-            echo "pubspec.yaml version must include build number suffix (+N). Got: $VERSION_LINE" >&2
-            exit 1
-          fi
-
-          BUILD_NUMBER="${VERSION_LINE##*+}"
-          if ! [[ "$BUILD_NUMBER" =~ ^[0-9]+$ ]]; then
-            echo "Invalid build number in pubspec.yaml version: $VERSION_LINE" >&2
-            exit 1
-          fi
-
-          SHORT_SHA="$(git rev-parse --short HEAD)"
-          echo "BUILD_NAME=${BASE_VERSION}-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
-          echo "BUILD_NUMBER=${BUILD_NUMBER}" >> "$GITHUB_OUTPUT"
-
-      - name: Setup Android signing
-        shell: bash
-        run: |
-          set -euxo pipefail
-          if [ -z "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ] || \
-             [ -z "${{ secrets.ANDROID_STORE_PASSWORD }}" ] || \
-             [ -z "${{ secrets.ANDROID_KEY_ALIAS }}" ]; then
-            echo "Signing secrets not found, using default signing for CI build."
-            exit 0
-          fi
-          printf '%s' "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 --decode > android/upload-keystore.jks
-          {
-            echo "storePassword=${{ secrets.ANDROID_STORE_PASSWORD }}"
-            echo "keyPassword=${{ secrets.ANDROID_STORE_PASSWORD }}"
-            echo "keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}"
-            echo "storeFile=../upload-keystore.jks"
-          } > android/key.properties
-          keytool -list -v \
-            -keystore android/upload-keystore.jks \
-            -storepass "${{ secrets.ANDROID_STORE_PASSWORD }}" \
-            -alias "${{ secrets.ANDROID_KEY_ALIAS }}" > /dev/null
-
-      - name: Setup Android SDK components
-        shell: bash
+      - name: Configure optional Android signing
         env:
-          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: python3 .github/scripts/android_signing.py
+
+      - name: Build debug APK
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
         run: |
-          set -euxo pipefail
-          SDKMANAGER="$(command -v sdkmanager || true)"
-          if [ -z "$SDKMANAGER" ]; then
-            SDKMANAGER="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
-          fi
+          set -euo pipefail
+          flutter build apk --no-pub --debug --target-platform android-arm64 \
+            --build-name "$VERSION-$(git rev-parse --short=7 HEAD)" \
+            --build-number "$BUILD_NUMBER"
 
-          yes | "$SDKMANAGER" --licenses || true
-          "$SDKMANAGER" \
-            "platform-tools" \
-            "platforms;android-36" \
-            "build-tools;36.0.0" \
-            "cmake;3.22.1" \
-            "ndk;28.2.13676358"
-
-      - name: Analyze
-        run: flutter analyze --no-fatal-warnings --no-fatal-infos
-
-      - name: Build APK
-        run: flutter build apk --debug --target-platform android-arm64 --build-name "${{ steps.build_meta.outputs.BUILD_NAME }}" --build-number "${{ steps.build_meta.outputs.BUILD_NUMBER }}" --obfuscate --split-debug-info=build/app/outputs/symbols --tree-shake-icons
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+      - name: Upload nightly APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: nightly-apk
           path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+
+      - name: Remove signing files
+        if: always()
+        run: rm -f android/upload-keystore.jks android/key.properties
+
+      - name: Summarize
+        if: always()
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+          COMMIT: ${{ needs.prepare.outputs.commit_sha }}
+        run: |
+          printf '### Nightly %s+%s\n\nCommit: %s\n' "$VERSION" "$BUILD_NUMBER" "$COMMIT" >> "$GITHUB_STEP_SUMMARY"

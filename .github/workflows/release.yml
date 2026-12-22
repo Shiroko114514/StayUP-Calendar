@@ -7,271 +7,125 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version to release, for example 0.3.0 (or v0.3.0). Leave empty to auto-increment the patch version.
+        description: Release version X.Y.Z (leave empty to increment patch).
         required: false
         type: string
       build_number:
-        description: Build number (versionCode) to use. Leave empty to auto-increment.
+        description: Build number (leave empty to increment).
         required: false
         type: string
 
 concurrency:
-  group: pubspec-build-bump-${{ github.event.repository.default_branch }}
+  group: distribution-${{ github.event.repository.default_branch }}
   cancel-in-progress: false
+  queue: max
 
 permissions:
-  contents: write
-  actions: read
-  pull-requests: read
+  contents: read
 
 jobs:
-  bump-build-number:
+  prepare:
+    permissions:
+      contents: write
+    uses: ./.github/workflows/_prepare.yml
+    with:
+      mode: release
+      version: ${{ inputs.version }}
+      build_number: ${{ inputs.build_number }}
+
+  quality:
+    needs: prepare
     runs-on: ubuntu-latest
-    outputs:
-      version_name: ${{ steps.bump.outputs.VERSION_NAME }}
-      build_number: ${{ steps.bump.outputs.BUILD_NUMBER }}
-
+    timeout-minutes: 20
     steps:
-      - name: Checkout default branch
-        uses: actions/checkout@v6
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
-          fetch-depth: 0
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ needs.prepare.outputs.commit_sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup-flutter
+      - uses: ./.github/actions/check
 
-      - name: Set version and build number
-        id: bump
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          VERSION_LINE="$(grep -E '^version:' pubspec.yaml | awk '{print $2}')"
-          if [ -z "$VERSION_LINE" ]; then
-            echo "Failed to read version from pubspec.yaml" >&2
-            exit 1
-          fi
-
-          CURRENT_VERSION_NAME="${VERSION_LINE%%+*}"
-          CURRENT_BUILD_NUMBER="${VERSION_LINE##*+}"
-          if ! [[ "$CURRENT_BUILD_NUMBER" =~ ^[0-9]+$ ]]; then
-            echo "Invalid build number in pubspec.yaml version: $VERSION_LINE" >&2
-            exit 1
-          fi
-
-          VERSION_INPUT="${{ github.event.inputs.version || '' }}"
-          if [ -n "$VERSION_INPUT" ]; then
-            VERSION_NAME="${VERSION_INPUT#v}"
-            if ! [[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]]; then
-              echo "Invalid version: $VERSION_INPUT" >&2
-              exit 1
-            fi
-          else
-            # 留空时自动递增 patch 版本（仅支持纯 X.Y.Z 格式）
-            if ! [[ "$CURRENT_VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-              echo "Cannot auto-increment version '$CURRENT_VERSION_NAME'. Please provide a version manually." >&2
-              exit 1
-            fi
-            MAJOR="${CURRENT_VERSION_NAME%%.*}"
-            REST="${CURRENT_VERSION_NAME#*.}"
-            MINOR="${REST%%.*}"
-            PATCH="${REST#*.}"
-            NEXT_PATCH=$((PATCH + 1))
-            VERSION_NAME="${MAJOR}.${MINOR}.${NEXT_PATCH}"
-            echo "Auto-incremented version: ${CURRENT_VERSION_NAME} -> ${VERSION_NAME}"
-          fi
-
-          MANUAL_BUILD_NUMBER="${{ github.event.inputs.build_number || '' }}"
-          if [ -n "$MANUAL_BUILD_NUMBER" ]; then
-            if ! [[ "$MANUAL_BUILD_NUMBER" =~ ^[0-9]+$ ]]; then
-              echo "Invalid build number input: $MANUAL_BUILD_NUMBER" >&2
-              exit 1
-            fi
-            NEXT_BUILD_NUMBER="$MANUAL_BUILD_NUMBER"
-          else
-            NEXT_BUILD_NUMBER=$((CURRENT_BUILD_NUMBER + 1))
-          fi
-
-          NEXT_VERSION="${VERSION_NAME}+${NEXT_BUILD_NUMBER}"
-          if [ "$NEXT_VERSION" != "$VERSION_LINE" ]; then
-            sed -i "s/^version: .*/version: ${NEXT_VERSION}/" pubspec.yaml
-
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add pubspec.yaml
-            git commit -m "chore: Release ${VERSION_NAME} (build ${NEXT_BUILD_NUMBER})"
-            git push origin "HEAD:${{ github.event.repository.default_branch }}"
-          else
-            echo "Version unchanged: ${NEXT_VERSION}"
-          fi
-
-          echo "VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
-          echo "BUILD_NUMBER=${NEXT_BUILD_NUMBER}" >> "$GITHUB_OUTPUT"
-
-  create-release:
-    needs: bump-build-number
+  android:
+    needs: [prepare, quality]
     runs-on: ubuntu-latest
-    outputs:
-      version: v${{ needs.bump-build-number.outputs.version_name }}
-      version_number: ${{ needs.bump-build-number.outputs.version_name }}
-
+    timeout-minutes: 60
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
-          fetch-depth: 0
+          ref: ${{ needs.prepare.outputs.commit_sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup-android
+      - uses: ./.github/actions/setup-flutter
 
-      - name: Prepare release notes
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          if [ -s CHANGELOG.md ]; then
-            cp CHANGELOG.md release-notes.md
-          else
-            echo "Release v${{ needs.bump-build-number.outputs.version_name }}" > release-notes.md
-          fi
-
-      - name: Create Release
-        uses: ncipollo/release-action@v1
-        with:
-          allowUpdates: true
-          tag: v${{ needs.bump-build-number.outputs.version_name }}
-          name: v${{ needs.bump-build-number.outputs.version_name }}
-          bodyFile: release-notes.md
-          draft: false
-          prerelease: ${{ contains(needs.bump-build-number.outputs.version_name, 'beta') || contains(needs.bump-build-number.outputs.version_name, 'alpha') || contains(needs.bump-build-number.outputs.version_name, 'rc') }}
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Notify release created
-        run: |
-          echo "Successfully created release v${{ needs.bump-build-number.outputs.version_name }}"
-          echo "Release notes sourced from CHANGELOG.md when available"
-          echo "Release URL: https://github.com/${{ github.repository }}/releases/tag/v${{ needs.bump-build-number.outputs.version_name }}"
-
-  build-and-upload:
-    needs:
-      - bump-build-number
-      - create-release
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v6
-
-      - name: Setup Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-          cache: gradle
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: "3.50.4"
-          cache: true
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Compute build metadata
-        id: build_meta
-        shell: bash
-        run: |
-          set -euo pipefail
-          SHORT_SHA="$(git rev-parse --short HEAD)"
-          echo "BUILD_NAME=${{ needs.create-release.outputs.version_number }}-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
-          echo "BUILD_NUMBER=${{ needs.bump-build-number.outputs.build_number }}" >> "$GITHUB_OUTPUT"
-
-      - name: Setup Android signing
-        shell: bash
-        run: |
-          set -euxo pipefail
-          test -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}"
-          test -n "${{ secrets.ANDROID_STORE_PASSWORD }}"
-          test -n "${{ secrets.ANDROID_KEY_ALIAS }}"
-          printf '%s' "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 --decode > android/upload-keystore.jks
-          {
-            echo "storePassword=${{ secrets.ANDROID_STORE_PASSWORD }}"
-            echo "keyPassword=${{ secrets.ANDROID_STORE_PASSWORD }}"
-            echo "keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}"
-            echo "storeFile=../upload-keystore.jks"
-          } > android/key.properties
-          keytool -list -v \
-            -keystore android/upload-keystore.jks \
-            -storepass "${{ secrets.ANDROID_STORE_PASSWORD }}" \
-            -alias "${{ secrets.ANDROID_KEY_ALIAS }}" > /dev/null
-
-      - name: Setup Android SDK components
-        shell: bash
+      - name: Configure Android signing
         env:
-          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: python3 .github/scripts/android_signing.py --required
+
+      - name: Build signed APK
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
         run: |
-          set -euxo pipefail
-          SDKMANAGER="$(command -v sdkmanager || true)"
-          if [ -z "$SDKMANAGER" ]; then
-            SDKMANAGER="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
-          fi
+          set -euo pipefail
+          flutter build apk --no-pub --release --target-platform android-arm64 \
+            --build-name "$VERSION-$(git rev-parse --short=7 HEAD)" \
+            --build-number "$BUILD_NUMBER" --obfuscate \
+            --split-debug-info=build/app/outputs/symbols --tree-shake-icons
 
-          yes | "$SDKMANAGER" --licenses || true
-          "$SDKMANAGER" \
-            "platform-tools" \
-            "platforms;android-36" \
-            "build-tools;36.0.0" \
-            "cmake;3.22.1" \
-            "ndk;28.2.13676358"
+      - name: Verify and package APK
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk dist/app-release.apk
+          "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools/36.0.0/apksigner" \
+            verify dist/app-release.apk
+          EXPECTED_NAME="$VERSION-$(git rev-parse --short=7 HEAD)"
+          BADGING=$("${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools/36.0.0/aapt" dump badging dist/app-release.apk)
+          grep -F "package: name='com.stayup.schedule' versionCode='$BUILD_NUMBER' versionName='$EXPECTED_NAME'" <<< "$BADGING" >/dev/null
+          (cd dist && sha256sum app-release.apk > SHA256SUMS)
 
-      - name: Build APK
-        run: flutter build apk --release --target-platform android-arm64 --build-name "${{ steps.build_meta.outputs.BUILD_NAME }}" --build-number "${{ steps.build_meta.outputs.BUILD_NUMBER }}" --obfuscate --split-debug-info=build/app/outputs/symbols --tree-shake-icons
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+      - name: Upload APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: dist/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
 
-      - name: Upload release assets
-        if: success()
-        uses: ncipollo/release-action@v1
+      - name: Verify Dart symbols
+        run: test -s build/app/outputs/symbols/app.android-arm64.symbols
+
+      - name: Archive Dart symbols
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          tag: ${{ needs.create-release.outputs.version }}
-          artifacts: build/app/outputs/flutter-apk/app-release.apk
-          allowUpdates: true
-          omitBodyDuringUpdate: true
-          omitNameDuringUpdate: true
-          token: ${{ secrets.GITHUB_TOKEN }}
+          name: android-symbols-${{ needs.prepare.outputs.tag }}-${{ needs.prepare.outputs.build_number }}
+          path: build/app/outputs/symbols/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 90
 
-      - name: Notify build completion
-        run: |
-          echo "Successfully built and uploaded release assets"
-          echo "Release URL: https://github.com/${{ github.repository }}/releases/tag/${{ needs.create-release.outputs.version }}"
+      - name: Remove signing files
+        if: always()
+        run: rm -f android/upload-keystore.jks android/key.properties
 
-  build-ios-ipa:
-    needs:
-      - bump-build-number
-      - create-release
+  ios:
+    needs: [prepare, quality]
     runs-on: macos-latest
-
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v6
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
-          channel: stable
-          flutter-version: "3.50.4"
-          cache: true
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Compute build metadata
-        id: build_meta
-        shell: bash
-        run: |
-          set -euo pipefail
-          SHORT_SHA="$(git rev-parse --short HEAD)"
-          echo "BUILD_NAME=${{ needs.create-release.outputs.version_number }}-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
-          echo "BUILD_NUMBER=${{ needs.bump-build-number.outputs.build_number }}" >> "$GITHUB_OUTPUT"
+          ref: ${{ needs.prepare.outputs.commit_sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup-flutter
 
       - name: Import signing certificate
         uses: apple-actions/import-codesign-certs@v3
@@ -279,75 +133,145 @@ jobs:
           p12-file-base64: ${{ secrets.IOS_DISTRIBUTION_CERT_BASE64 }}
           p12-password: ${{ secrets.IOS_DISTRIBUTION_CERT_PASSWORD }}
 
-      - name: Install provisioning profile
-        shell: bash
-        run: |
-          set -euo pipefail
-          PROFILE_DIR="$HOME/Library/MobileDevice/Provisioning Profiles"
-          mkdir -p "$PROFILE_DIR"
-          PROFILE_PATH="$RUNNER_TEMP/appstore.mobileprovision"
-          printf '%s' "${{ secrets.IOS_APPSTORE_PROFILE_BASE64 }}" | base64 --decode > "$PROFILE_PATH"
-          UUID=$(/usr/libexec/PlistBuddy -c 'Print UUID' /dev/stdin <<< "$(security cms -D -i "$PROFILE_PATH")")
-          cp "$PROFILE_PATH" "$PROFILE_DIR/$UUID.mobileprovision"
-
-      - name: Generate export options
-        shell: bash
-        run: |
-          set -euo pipefail
-          cat > ios/ExportOptions.plist <<EOF
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-            <key>method</key>
-            <string>app-store</string>
-            <key>signingStyle</key>
-            <string>manual</string>
-            <key>teamID</key>
-            <string>${{ secrets.IOS_TEAM_ID }}</string>
-            <key>provisioningProfiles</key>
-            <dict>
-              <key>com.stayup.schedule</key>
-              <string>${{ secrets.IOS_APPSTORE_PROFILE_NAME }}</string>
-            </dict>
-          </dict>
-          </plist>
-          EOF
+      - name: Install profile and configure export
+        env:
+          PROFILE_BASE64: ${{ secrets.IOS_APPSTORE_PROFILE_BASE64 }}
+          TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+          PROFILE_NAME: ${{ secrets.IOS_APPSTORE_PROFILE_NAME }}
+        run: python3 .github/scripts/ios_signing.py
 
       - name: Build signed IPA
-        run: flutter build ipa --release --build-name "${{ steps.build_meta.outputs.BUILD_NAME }}" --build-number "${{ steps.build_meta.outputs.BUILD_NUMBER }}" --export-options-plist=ios/ExportOptions.plist
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+        run: |
+          set -euo pipefail
+          flutter build ipa --no-pub --release --build-name "$VERSION" \
+            --build-number "$BUILD_NUMBER" \
+            --export-options-plist="$RUNNER_TEMP/ExportOptions.plist"
 
-      - name: Upload IPA artifact
-        uses: actions/upload-artifact@v4
+      - name: Verify and package IPA
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(build/ios/ipa/*.ipa)
+          if [ "${#files[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one IPA."
+            exit 1
+          fi
+          mkdir -p dist
+          cp "${files[0]}" dist/StayUP.ipa
+          python3 .github/scripts/verify_ipa.py dist/StayUP.ipa "$VERSION" "$BUILD_NUMBER"
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-ipa
-          path: build/ios/ipa/*.ipa
+          path: dist/StayUP.ipa
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
 
+  publish:
+    needs: [prepare, android, ios]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ needs.prepare.outputs.commit_sha }}
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-apk
+          path: dist/
+
+      - name: Verify APK checksum
+        run: |
+          cd dist
+          sha256sum --check SHA256SUMS
+
+      - name: Publish tagged GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          COMMIT: ${{ needs.prepare.outputs.commit_sha }}
+          BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+        run: |
+          set -euo pipefail
+          # A draft created by this exact run can be recovered after an upload failure.
+          # Never update another run's draft or any public release.
+          MARKER="<!-- stayup-run:$GITHUB_RUN_ID commit:$COMMIT build:$BUILD_NUMBER -->"
+          if gh release view "$TAG" --json isDraft,targetCommitish,body > "$RUNNER_TEMP/release.json" 2>/dev/null; then
+            jq -e --arg commit "$COMMIT" --arg marker "$MARKER" \
+              '.isDraft and .targetCommitish == $commit and (.body | contains($marker))' \
+              "$RUNNER_TEMP/release.json" >/dev/null || {
+                echo "::error::Existing release is not a draft owned by this build."
+                exit 1
+              }
+          else
+            if git show-ref --verify --quiet "refs/tags/$TAG"; then
+              echo "::error::Tag $TAG already exists."
+              exit 1
+            fi
+            # Create a draft first so a failed upload never exposes an empty release.
+            gh release create "$TAG" --target "$COMMIT" --title "$TAG" \
+              --notes "$MARKER" --generate-notes --draft
+          fi
+          # If a tag already exists, confirm that it resolves to the reserved commit.
+          if git show-ref --verify --quiet "refs/tags/$TAG"; then
+            test "$(git rev-parse "$TAG^{commit}")" = "$COMMIT"
+          fi
+          gh release upload "$TAG" dist/app-release.apk dist/SHA256SUMS --clobber
+          gh release edit "$TAG" --draft=false
+
+  testflight:
+    needs: [prepare, ios, publish]
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-ipa
+          path: dist/
+      - name: Verify downloaded IPA
+        run: test -s dist/StayUP.ipa
       - name: Upload to TestFlight
         uses: apple-actions/upload-testflight-build@v3
         with:
-          app-path: build/ios/ipa/*.ipa
+          app-path: dist/StayUP.ipa
           issuer-id: ${{ secrets.APPSTORE_ISSUER_ID }}
           api-key-id: ${{ secrets.APPSTORE_API_KEY_ID }}
           api-private-key: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
 
-  notify-completion:
-    needs:
-      - create-release
-      - build-and-upload
-      - build-ios-ipa
-    runs-on: ubuntu-latest
+  summary:
     if: always()
-
+    needs: [prepare, quality, android, ios, publish, testflight]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - name: Notify success
-        if: needs.build-and-upload.result == 'success' && needs.build-ios-ipa.result == 'success'
+      - name: Summarize release
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+          COMMIT: ${{ needs.prepare.outputs.commit_sha }}
+          BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+          PREPARE: ${{ needs.prepare.result }}
+          QUALITY: ${{ needs.quality.result }}
+          ANDROID: ${{ needs.android.result }}
+          IOS: ${{ needs.ios.result }}
+          PUBLISH: ${{ needs.publish.result }}
+          TESTFLIGHT: ${{ needs.testflight.result }}
         run: |
-          echo "Release ${{ needs.create-release.outputs.version }} completed successfully"
-          echo "All build artifacts have been uploaded"
-
-      - name: Notify failure
-        if: needs.build-and-upload.result == 'failure' || needs.build-ios-ipa.result == 'failure'
-        run: |
-          echo "Failed to complete release ${{ needs.create-release.outputs.version }}"
-          echo "Please check the workflow logs for details"
+          {
+            printf '### Release %s (build %s)\n\nCommit: %s\n\n' "$TAG" "$BUILD_NUMBER" "$COMMIT"
+            printf '| Stage | Result |\n|---|---|\n'
+            printf '| Reserve version | %s |\n| Quality | %s |\n| Android APK | %s |\n| iOS IPA | %s |\n| GitHub Release | %s |\n| TestFlight upload | %s |\n' \
+              "$PREPARE" "$QUALITY" "$ANDROID" "$IOS" "$PUBLISH" "$TESTFLIGHT"
+          } >> "$GITHUB_STEP_SUMMARY"

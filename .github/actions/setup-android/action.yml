@@ -1,0 +1,23 @@
+name: Setup Android
+description: Install JDK and Android build dependencies
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+      with:
+        distribution: temurin
+        java-version: "17"
+        cache: gradle
+    - shell: bash
+      run: |
+        set -euo pipefail
+        SDKMANAGER="$(command -v sdkmanager || true)"
+        if [ -z "$SDKMANAGER" ]; then
+          SDKMANAGER="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+        fi
+        # A successful sdkmanager can cause yes to exit with SIGPIPE.
+        set +o pipefail
+        yes | "$SDKMANAGER" --licenses
+        set -o pipefail
+        "$SDKMANAGER" "platform-tools" "platforms;android-36" \
+          "build-tools;36.0.0" "cmake;3.22.1" "ndk;28.2.13676358"
