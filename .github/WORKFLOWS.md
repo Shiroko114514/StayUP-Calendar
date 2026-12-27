@@ -19,7 +19,7 @@
 
 ## 签名与分发
 
-Android 现有三个 Secrets 保持不变：ANDROID_KEYSTORE_BASE64、ANDROID_STORE_PASSWORD、ANDROID_KEY_ALIAS。可选 ANDROID_KEY_PASSWORD 用于不同的私钥密码，留空时使用 store password。Release 必须配置完整。
+Android 现有三个 Secrets 保持不变：ANDROID_KEYSTORE_BASE64、ANDROID_STORE_PASSWORD、ANDROID_KEY_ALIAS。三个值都必须配置。沿用 v0.2.2 的签名方式，密钥库和私钥均使用 ANDROID_STORE_PASSWORD，忽略旧的 ANDROID_KEY_PASSWORD。编译前验证私钥能否签名，打包后核对 APK 签名证书的 SHA-256 指纹是否与 v0.2.2 一致。
 
 iOS 继续使用 IOS_DISTRIBUTION_CERT_BASE64、IOS_DISTRIBUTION_CERT_PASSWORD、IOS_APPSTORE_PROFILE_BASE64、IOS_TEAM_ID。IOS_APPSTORE_PROFILE_NAME 可选，留空时从描述文件自动提取，填写时会检查一致性。工作流同时检查 bundle ID、有效期与 App Store 分发类型，并仅在 CI 中配置 Runner Release 的手动签名。TestFlight 使用 APPSTORE_ISSUER_ID、APPSTORE_API_KEY_ID、APPSTORE_API_PRIVATE_KEY。
 
