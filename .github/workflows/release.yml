@@ -14,6 +14,10 @@ on:
         description: Positive integer build number (e.g. 127; empty auto-increments).
         required: false
         type: string
+      include_ios:
+        description: Also build the iOS IPA and upload to TestFlight.
+        type: boolean
+        default: false
 
 concurrency:
   group: distribution-${{ github.event.repository.default_branch }}
@@ -156,6 +160,7 @@ jobs:
         run: rm -f android/upload-keystore.jks android/key.properties
 
   ios:
+    if: inputs.include_ios
     needs: [prepare, quality]
     runs-on: macos-latest
     timeout-minutes: 60
@@ -216,6 +221,13 @@ jobs:
 
   publish:
     needs: [prepare, android, ios]
+    # A deliberately skipped IPA must not block an Android-only release.
+    if: >-
+      !cancelled() &&
+      needs.prepare.result == 'success' &&
+      needs.android.result == 'success' &&
+      ((inputs.include_ios && needs.ios.result == 'success') ||
+       (!inputs.include_ios && needs.ios.result == 'skipped'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -272,6 +284,7 @@ jobs:
           gh release edit "$TAG" --draft=false
 
   testflight:
+    if: inputs.include_ios
     needs: [prepare, ios, publish]
     runs-on: macos-latest
     timeout-minutes: 30
