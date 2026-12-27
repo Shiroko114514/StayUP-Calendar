@@ -105,7 +105,6 @@ jobs:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: python3 .github/scripts/android_signing.py --required
 
       - name: Build signed APK
@@ -128,7 +127,14 @@ jobs:
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-release.apk dist/app-release.apk
           "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools/36.0.0/apksigner" \
-            verify dist/app-release.apk
+            verify --print-certs dist/app-release.apk > "$RUNNER_TEMP/apk-certs.txt"
+          # Match the signing certificate of the public v0.2.2 APK.
+          EXPECTED_CERT=c55e1be54ceb40af140cd237ea81dbd6115d03f503e782468e7035da2b8f0872
+          CERTS=$(sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' "$RUNNER_TEMP/apk-certs.txt")
+          if [ "$CERTS" != "$EXPECTED_CERT" ]; then
+            echo "::error::APK signing certificate does not match v0.2.2."
+            exit 1
+          fi
           EXPECTED_NAME="$VERSION-$(git rev-parse --short=7 HEAD)"
           BADGING=$("${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools/36.0.0/aapt" dump badging dist/app-release.apk)
           grep -F "package: name='com.stayup.schedule' versionCode='$BUILD_NUMBER' versionName='$EXPECTED_NAME'" <<< "$BADGING" >/dev/null
