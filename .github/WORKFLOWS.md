@@ -5,7 +5,7 @@
 | 工作流 | 触发方式 | 作用 |
 |---|---|---|
 | CI | Push、Pull Request、手动 | 锁定依赖，静态分析，运行测试；不修改版本或发布 |
-| Release | 默认分支手动运行 | 预留版本、检查代码、并行构建签名 APK/IPA、发布 GitHub Release、上传 TestFlight |
+| Release | 默认分支手动运行 | 预留版本、检查代码、构建签名 APK、发布 GitHub Release，可选同时构建 IPA 并上传 TestFlight |
 
 ## 版本与提交
 
@@ -23,7 +23,9 @@ Android 现有三个 Secrets 保持不变：ANDROID_KEYSTORE_BASE64、ANDROID_ST
 
 iOS 继续使用 IOS_DISTRIBUTION_CERT_BASE64、IOS_DISTRIBUTION_CERT_PASSWORD、IOS_APPSTORE_PROFILE_BASE64、IOS_TEAM_ID。IOS_APPSTORE_PROFILE_NAME 可选，留空时从描述文件自动提取，填写时会检查一致性。工作流同时检查 bundle ID、有效期与 App Store 分发类型，并仅在 CI 中配置 Runner Release 的手动签名。TestFlight 使用 APPSTORE_ISSUER_ID、APPSTORE_API_KEY_ID、APPSTORE_API_PRIVATE_KEY。
 
-Release 等待 APK 与 IPA 验证、上传成功后，先创建 GitHub 草稿，再上传 APK 和 SHA256SUMS，最后公开。IPA 不公开，只保留在 Actions artifacts 并上传 TestFlight。Android 混淆符号保留 90 天，可额外下载长期归档。
+默认只构建 Android APK，跳过 iOS 和 TestFlight。手动运行时勾选 `include_ios` 可恢复双平台发布，此时 IPA 构建失败也会阻止发布。
+
+所有选中平台的安装包验证、上传成功后，先创建 GitHub 草稿，再上传 APK 和 SHA256SUMS，最后公开。IPA 不公开，只保留在 Actions artifacts 并上传 TestFlight。Android 混淆符号保留 90 天，可额外下载长期归档。
 
 ## 失败处理
 
