@@ -28,7 +28,7 @@ class _NewSchedulePageState extends State<NewSchedulePage> {
   }
 
   String _fmtDate(BuildContext context, DateTime d) =>
-      DateFormat.yMd(context.l10n.localeName).format(d);
+      DateFormat.yMd(context.dateLocale).format(d);
 
   Future<void> _pickDate() async {
     final picked = await showDatePicker(

@@ -52,7 +52,7 @@ class _SchoolImportPageState extends State<SchoolImportPage> {
 
   final TextEditingController _searchCtrl = TextEditingController();
   final ScrollController _scrollCtrl = ScrollController();
-  final WebViewCookieManager _cookieManager = WebViewCookieManager();
+  late final WebViewCookieManager _cookieManager = WebViewCookieManager();
   String _query = '';
 
   @override

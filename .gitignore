@@ -12,7 +12,8 @@ build/
 ios/Flutter/Flutter.framework
 ios/Flutter/Flutter.podspec
 ios/Pods/
-ios/Runner.xcworkspace/
+ios/Runner.xcworkspace/*
+!ios/Runner.xcworkspace/contents.xcworkspacedata
 ios/Runner/GeneratedPluginRegistrant.*
 ios/Flutter/Flutter.podspec
 

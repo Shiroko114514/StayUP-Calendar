@@ -114,7 +114,7 @@ class _ExportPageState extends State<ExportPage> {
     final season = (seasonToken == 'spring' || seasonToken == '春')
         ? l10n.schoolImportSeasonSpringShort
         : l10n.schoolImportSeasonFallShort;
-    return '$year$season';
+    return l10n.schoolImportScheduleNameByTerm(year, season);
   }
 
   Future<void> _importFromJson() async {
@@ -166,21 +166,11 @@ class _ExportPageState extends State<ExportPage> {
           SettingRow(
             label: context.l10n.exportCurrentScheduleJsonAction,
             onTap: _exportCurrentSchedule,
-            trailing: Icon(
-              Icons.chevron_right,
-              color: ac(context).hint,
-              size: 18,
-            ),
           ),
           SettingRow(
             label: context.l10n.importScheduleFromJsonAction,
             showDivider: false,
             onTap: _importFromJson,
-            trailing: Icon(
-              Icons.chevron_right,
-              color: ac(context).hint,
-              size: 18,
-            ),
           ),
         ]),
         Container(

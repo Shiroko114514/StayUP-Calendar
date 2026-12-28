@@ -56,15 +56,13 @@ class HustImporter extends SchoolImporter {
 
   @override
   String newScheduleName(BuildContext context) {
-    final locale = Localizations.localeOf(context);
-    final season = _selectedSemester == 1
-        ? (locale.languageCode == 'en'
-            ? context.l10n.schoolImportSeasonFallShort
-            : context.l10n.hustSemesterFall)
-        : (locale.languageCode == 'en'
-            ? context.l10n.schoolImportSeasonSpringShort
-            : context.l10n.hustSemesterSpring);
-    return '$_selectedAcademicYear$season';
+    final l = context.l10n;
+    return l.schoolImportScheduleNameByTerm(
+      _selectedAcademicYear,
+      _selectedSemester == 1
+          ? l.schoolImportSeasonFallShort
+          : l.schoolImportSeasonSpringShort,
+    );
   }
 
   @override
@@ -191,6 +189,7 @@ class HustImporter extends SchoolImporter {
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<int>(
+                    isExpanded: true,
                     initialValue: draftYear,
                     decoration: InputDecoration(
                       labelText: context.l10n.hustAcademicYearLabel,
@@ -209,6 +208,7 @@ class HustImporter extends SchoolImporter {
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<int>(
+                    isExpanded: true,
                     initialValue: draftSemester,
                     decoration: InputDecoration(
                       labelText: context.l10n.hustSemesterLabel,

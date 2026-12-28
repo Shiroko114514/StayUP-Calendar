@@ -30,6 +30,22 @@
   "themeModeLight": "亮色",
   "themeModeDark": "深色",
   "courseReminder": "課程提醒",
+  "courseReminderChannelDescription": "在上課前發送提醒。",
+  "courseReminderLeadTime": "提前{minutes}分鐘提醒",
+  "@courseReminderLeadTime": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "reminderNotificationsOff": "系統通知已關閉，目前僅在應用程式內提醒。請在系統設定中允許通知。",
+  "reminderChannelOff": "課程提醒通知已關閉，請在系統設定中開啟。",
+  "reminderBannersOff": "通知橫幅已關閉，提醒可能只會顯示在通知中心。",
+  "reminderInexact": "未允許精確鬧鐘，課程提醒可能延遲。",
+  "reminderUnavailable": "系統通知無法使用，目前僅在應用程式內提醒。",
+  "reminderOpenSettings": "前往設定",
+  "reminderSettingsError": "無法開啟系統設定，請手動檢查通知權限。",
   "widgetSync": "桌面小工具同步",
   "setBackgroundFormat": "設定背景格式",
   "materialDynamicColor": "Material 動態取色",
@@ -45,8 +61,6 @@
   "dateFormatCustomDialogEmpty": "請輸入日期格式",
   "dateFormatCustomDialogInvalid": "日期格式無效，請檢查後重試",
   "languageFollowSystem": "跟隨系統",
-  "languageChangedRestartTitle": "語言已切換",
-  "languageChangedRestartMessage": "應用將自動退出以套用新語言，請重新開啟。",
   "languageForceChineseSimplified": "中文（简体）",
   "languageForceChineseTraditional": "中文（繁體）",
   "languageForceEnglish": "English",
@@ -139,7 +153,7 @@
   },
   "schoolImportSeasonSpringShort": "春",
   "schoolImportSeasonFallShort": "秋",
-  "schoolImportScheduleNameByTerm": "{year} {season}",
+  "schoolImportScheduleNameByTerm": "{year}{season}",
   "@schoolImportScheduleNameByTerm": {
     "placeholders": {
       "year": {
@@ -274,7 +288,7 @@
       }
     }
   },
-  "classTimeSectionListHint": "調整時間，多餘的節數不用管\n如果想修改課表顯示的節數，請去「課表設置」中的「每天節次數」",
+  "classTimeSectionListHint": "在這裡調整上課時間，多餘的節次不會顯示。\n如需更改顯示的節數，請前往「課表設置 › 課表資料 › 一天課程節數」。",
   "classTimeReset": "重置為預設時間",
   "classTimeEditNameTitle": "編輯名稱",
   "classTimeDurationPickerTitle": "每節課時長（分鐘）",
@@ -383,6 +397,21 @@
   "courseEditorAutoPickNoConflict": "自動選色（不與已有課程衝突）",
   "scheduleSettingsTitle": "課表設置",
   "scheduleSettingsDataTitle": "課表資料",
+  "appearanceTheme": "主題色",
+  "appearanceBackground": "課表背景",
+  "appearanceChoose": "從相簿選擇",
+  "appearanceReplace": "更換圖片",
+  "appearanceRemove": "移除背景",
+  "appearanceOpacity": "圖片不透明度",
+  "appearanceDefault": "跟隨應用程式",
+  "appearanceBlue": "藍色",
+  "appearancePurple": "紫色",
+  "appearancePink": "粉色",
+  "appearanceOrange": "橙色",
+  "appearanceGreen": "綠色",
+  "appearancePickError": "無法讀取圖片，請檢查相簿權限或換一張圖片。",
+  "appearanceSaveError": "無法儲存背景，請檢查可用儲存空間。",
+  "appearanceMissing": "背景圖片已無法使用，請重新選擇。",
   "scheduleSettingsAppearanceTitle": "課表外觀",
   "scheduleSettingsAdjustToolTitle": "調課工具",
   "scheduleSettingsScheduleNameLabel": "課表名稱",
@@ -403,12 +432,16 @@
       "toDate": {}
     }
   },
-  "scheduleSettingsAdjustDescription": "本功能用於節假日調休等場景，可以將某天的課程移動到另一天，請謹慎操作",
+  "scheduleSettingsAdjustDescription": "將當天的所有課程移到同一課表的另一天。節次不變，其他日期的課程不受影響。",
   "scheduleSettingsScheduleToAdjustLabel": "要調整的課表",
-  "scheduleSettingsMoveFrom": "將",
-  "scheduleSettingsMoveCoursesSuffix": "的課程",
-  "scheduleSettingsMoveTo": "移動到",
-  "scheduleSettingsAdjustWarning": "點擊「確定」後操作不可撤銷，請確認日期選擇無誤後再執行。",
+  "scheduleSettingsMoveFrom": "原日期",
+  "scheduleSettingsMoveTo": "調至",
+  "scheduleSettingsAdjustPreview": "待移動的課程",
+  "scheduleSettingsAdjustEmpty": "原日期沒有課程，請選擇其他日期。",
+  "scheduleSettingsAdjustSameDay": "請選擇不同的日期。",
+  "scheduleSettingsAdjustConflict": "以下課程與調入課程的節次衝突，請更換目標日期。",
+  "scheduleSettingsAdjustChanged": "課表已更新，請重新核對課程。",
+  "scheduleSettingsAdjustWarning": "確定要移動這些課程嗎？此操作無法復原。",
   "scheduleSettingsDeleteCoursesTitle": "刪除課程",
   "scheduleSettingsDeleteSelectedMessage": "確定刪除已選的 {count} 門課程？",
   "@scheduleSettingsDeleteSelectedMessage": {

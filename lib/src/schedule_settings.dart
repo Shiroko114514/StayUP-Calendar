@@ -4,12 +4,7 @@ import 'l10n.dart';
 import 'models.dart';
 import 'common_widgets.dart';
 import 'course_editor.dart';
-
-String _weekdayShort(BuildContext context, int weekday) {
-  final locale = Localizations.localeOf(context).toLanguageTag();
-  final base = DateTime(2020, 1, 6).add(Duration(days: weekday - 1));
-  return DateFormat.E(locale).format(base);
-}
+import 'schedule_appearance.dart';
 
 class ScheduleSettingsPage extends StatelessWidget {
   const ScheduleSettingsPage({super.key});
@@ -22,46 +17,26 @@ class ScheduleSettingsPage extends StatelessWidget {
       children: [
         settingCard(context, [
           SettingRow(
+            icon: Icons.calendar_month_outlined,
             label: context.l10n.scheduleSettingsDataTitle,
             onTap: () => Navigator.push(context,
                 MaterialPageRoute(builder: (_) => const ScheduleDataPage())),
           ),
           SettingRow(
+            icon: Icons.palette_outlined,
             label: context.l10n.scheduleSettingsAppearanceTitle,
-            onTap: () => _showComingSoon(context),
+            onTap: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const ScheduleAppearancePage())),
           ),
           SettingRow(
+            icon: Icons.swap_horiz_rounded,
             label: context.l10n.scheduleSettingsAdjustToolTitle,
             showDivider: false,
-            onTap: () => _showComingSoon(context),
+            onTap: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const AdjustCoursePage())),
           ),
         ]),
       ],
-    );
-  }
-
-  void _showComingSoon(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (_) => AlertDialog(
-        backgroundColor: ac(context).card,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        title: Row(children: [
-          Icon(Icons.lock_outline, color: ac(context).hint, size: 20),
-          SizedBox(width: 8),
-          Text(context.l10n.featureInDevelopmentTitle, style: TextStyle(color: ac(context).primaryText, fontSize: 16, fontWeight: FontWeight.w600)),
-        ]),
-        content: Text(
-          context.l10n.featureInDevelopmentMessage,
-          style: TextStyle(color: ac(context).hint, fontSize: 14, height: 1.5),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(context.l10n.okAction, style: const TextStyle(color: Color(0xFFFF3B5C), fontSize: 15)),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -163,7 +138,7 @@ class _ScheduleDataPageState extends State<ScheduleDataPage> {
 
   // 格式化日期显示
   String _fmtDate(BuildContext context, DateTime d) =>
-      DateFormat.yMd(Localizations.localeOf(context).toLanguageTag()).format(d);
+      DateFormat.yMd(context.dateLocale).format(d);
 
   @override
   Widget build(BuildContext context) {
@@ -180,15 +155,11 @@ class _ScheduleDataPageState extends State<ScheduleDataPage> {
       appBar: AppBar(
         backgroundColor: ac(context).card,
         elevation: 0,
-        leading: GestureDetector(
-          onTap: () => Navigator.pop(context),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            const SizedBox(width: 8),
-            const Icon(Icons.arrow_back_ios, color: kAccent, size: 17),
-            Text(context.l10n.scheduleSettingsTitle, style: const TextStyle(color: kAccent, fontSize: 15)),
-          ]),
+        leading: IconButton(
+          tooltip: context.l10n.backAction,
+          onPressed: () => Navigator.pop(context),
+          icon: const Icon(Icons.arrow_back_ios_new, color: kAccent, size: 18),
         ),
-        leadingWidth: 100,
         title: Text(context.l10n.scheduleSettingsDataTitle,
             style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
         centerTitle: true,
@@ -361,193 +332,276 @@ class AdjustCoursePage extends StatefulWidget {
 }
 
 class _AdjustCoursePageState extends State<AdjustCoursePage> {
-  DateTime _fromDate = DateTime.now();
-  DateTime _toDate   = DateTime.now();
+  int? _scheduleIndex;
+  late DateTime _fromDate;
+  DateTime? _toDate;
 
-  String _fmtDate(BuildContext context, DateTime d) =>
-      DateFormat.yMd(Localizations.localeOf(context).toLanguageTag()).format(d);
-
-  Future<void> _pickDate(DateTime initial, ValueChanged<DateTime> onPick) async {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bgColor = isDark ? const Color(0xFF1C1C1E) : const Color(0xFFF2F2F7);
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2035),
-
-      builder: (ctx, child) => Theme(
-        data: (isDark ? ThemeData.dark() : ThemeData.light()).copyWith(
-          colorScheme: isDark
-              ? ColorScheme.dark(
-                  primary: const Color(0xFFFF3B5C),
-                  surface: bgColor,
-                  surfaceContainerHigh: bgColor,
-                  onSurface: const Color(0xFFFFFFFF),
-                )
-              : ColorScheme.light(
-                  primary: const Color(0xFFFF3B5C),
-                  surface: bgColor,
-                  surfaceContainerHigh: bgColor,
-                  onSurface: const Color(0xFF1C1C1E),
-                ),
-          dialogTheme: DialogThemeData(backgroundColor: bgColor),
-        ),
-        child: child!,
-      ),
-    );
-    if (picked != null) onPick(picked);
-  }
-
-  void _confirm() {
-    final s = AppStateScope.of(context);
-    final fromWeek = ScheduleDates.weekOf(_fromDate, s.config.firstWeekDay);
-    final toWeek = ScheduleDates.weekOf(_toDate, s.config.firstWeekDay);
-    if (fromWeek < 1 || toWeek < 1 ||
-        fromWeek > s.config.totalWeeks || toWeek > s.config.totalWeeks) {
-      showAppToast(context, MaterialLocalizations.of(context).dateOutOfRangeLabel);
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final state = AppStateScope.of(context);
+    if (_scheduleIndex == null || _scheduleIndex! >= state.allConfigs.length) {
+      _selectSchedule(state, state.activeScheduleIndex);
       return;
     }
-    final newCourses = s.courses.map((course) => course.moveOccurrences(
-      fromWeek, _fromDate.weekday, toWeek, _toDate.weekday,
-    )).toList();
-    s.replaceCourses(newCourses);
+    final config = state.allConfigs[_scheduleIndex!];
+    if (!config.containsDate(_fromDate) ||
+        (_toDate != null && !config.containsDate(_toDate!))) {
+      _selectSchedule(state, _scheduleIndex!);
+    }
+  }
 
-    Navigator.pop(context);
-    showAppToast(
-      context,
-      context.l10n.scheduleSettingsMoveCourseToast(
-        _fmtDate(context, _fromDate),
-        _fmtDate(context, _toDate),
+  void _selectSchedule(AppState state, int index) {
+    _scheduleIndex = index;
+    final config = state.allConfigs[index];
+    final today = ScheduleDates.day(DateTime.now());
+    _fromDate = config.containsDate(today) ? today : config.firstDate;
+    _toDate = null;
+  }
+
+  Future<void> _pickSchedule(AppState state) async {
+    final index = await showModalBottomSheet<int>(
+      context: context,
+      backgroundColor: ac(context).card,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: ListView.builder(
+          shrinkWrap: true,
+          itemCount: state.allConfigs.length,
+          itemBuilder: (_, i) => ListTile(
+            title: Text(state.allConfigs[i].name),
+            subtitle: Text(
+              '${_date(state.allConfigs[i].firstDate)} – ${_date(state.allConfigs[i].lastDate)}',
+            ),
+            trailing: i == _scheduleIndex
+                ? const Icon(Icons.check, color: kAccent)
+                : null,
+            onTap: () => Navigator.pop(ctx, i),
+          ),
+        ),
       ),
     );
+    if (mounted && index != null && index != _scheduleIndex) {
+      setState(() => _selectSchedule(state, index));
+    }
+  }
+
+  String _date(DateTime date) =>
+      DateFormat.yMd(context.dateLocale)
+          .format(date);
+
+  Future<void> _pickDate(ScheduleConfig config, {required bool source}) async {
+    final picked = await showDatePicker(
+      context: context,
+      helpText: source
+          ? context.l10n.scheduleSettingsMoveFrom
+          : context.l10n.scheduleSettingsMoveTo,
+      initialDate: source ? _fromDate : _toDate ?? _fromDate,
+      firstDate: config.firstDate,
+      lastDate: config.lastDate,
+    );
+    if (!mounted || picked == null) return;
+    setState(() {
+      if (source) {
+        _fromDate = picked;
+      } else {
+        _toDate = picked;
+      }
+    });
+  }
+
+  Future<void> _confirm(ScheduleAdjustment adjustment) async {
+    final l = context.l10n;
+    final from = _date(adjustment.from);
+    final to = _date(adjustment.to!);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: ac(ctx).card,
+        scrollable: true,
+        title: Text(adjustment.config.name),
+        content: Text('$from → $to\n\n${l.scheduleSettingsAdjustWarning}'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(l.cancelAction),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(
+              l.confirmAction,
+              style: const TextStyle(color: kAccent),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    if (!AppStateScope.of(context).applyAdjustment(adjustment)) {
+      showAppToast(context, l.scheduleSettingsAdjustChanged);
+      return;
+    }
+    showAppToast(context, l.scheduleSettingsMoveCourseToast(from, to));
+    Navigator.pop(context);
+  }
+
+  Widget _dateRow(ScheduleConfig config, {required bool source}) {
+    final l = context.l10n;
+    final date = source ? _fromDate : _toDate;
+    return ListTile(
+      title: Text(
+        source ? l.scheduleSettingsMoveFrom : l.scheduleSettingsMoveTo,
+        style: TextStyle(color: ac(context).primaryText, fontSize: 15),
+      ),
+      subtitle: Text(
+        date == null
+            ? MaterialLocalizations.of(context).datePickerHelpText
+            : '${_date(date)}  ${context.shortWeekday(date.weekday)}  ·  ${l.scheduleSettingsWeekDisplay(ScheduleDates.weekOf(date, config.firstWeekDay))}',
+        style: TextStyle(color: ac(context).hint),
+      ),
+      trailing: const Icon(
+        Icons.calendar_today_outlined,
+        color: kAccent,
+        size: 20,
+      ),
+      onTap: () => _pickDate(config, source: source),
+    );
+  }
+
+  Widget _card(List<Widget> tiles) => Material(
+    color: ac(context).card,
+    borderRadius: BorderRadius.circular(20),
+    clipBehavior: Clip.antiAlias,
+    child: Column(children: tiles),
+  );
+
+  Widget _courseList(List<Course> courses) {
+    final l = context.l10n;
+    return _card([
+      for (final course in courses)
+        ListTile(
+          leading: CircleAvatar(
+            radius: 5,
+            backgroundColor: course.effectiveColor,
+          ),
+          minLeadingWidth: 10,
+          title: Text(
+            course.name,
+            style: TextStyle(fontSize: 15, color: ac(context).primaryText),
+          ),
+          subtitle: Text(
+            [
+              course.span == 1
+                  ? l.courseEditorSectionNthLabel(course.startSection)
+                  : '${l.courseEditorSectionsLabel} ${course.startSection}–${course.startSection + course.span - 1}',
+              if (course.location.isNotEmpty) course.location,
+              if (course.teacher.isNotEmpty) course.teacher,
+            ].join('  ·  '),
+            style: TextStyle(color: ac(context).hint),
+          ),
+        ),
+    ]);
   }
 
   @override
   Widget build(BuildContext context) {
+    final state = AppStateScope.of(context);
+    final l = context.l10n;
+    final adjustment = ScheduleAdjustment(
+      state,
+      _scheduleIndex!,
+      _fromDate,
+      _toDate,
+    );
+    final config = adjustment.config;
+    final colors = ac(context);
+    final error = Theme.of(context).colorScheme.error;
     return Scaffold(
-      backgroundColor: ac(context).bg,
+      backgroundColor: colors.bg,
       appBar: AppBar(
-        backgroundColor: ac(context).card,
-        elevation: 0,
-        leading: GestureDetector(
-          onTap: () => Navigator.pop(context),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            const SizedBox(width: 8),
-            const Icon(Icons.arrow_back_ios, color: kAccent, size: 17),
-            Text(context.l10n.globalSettingsTitle, style: const TextStyle(color: kAccent, fontSize: 15)),
-          ]),
+        backgroundColor: colors.card,
+        leading: buildBackLeading(context, label: l.backAction),
+        leadingWidth: 90,
+        title: Text(
+          l.scheduleSettingsAdjustToolTitle,
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
         ),
-        leadingWidth: 100,
-        title: Text(context.l10n.scheduleSettingsAdjustToolTitle,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
         centerTitle: true,
         actions: [
           TextButton(
-            onPressed: _confirm,
-            child: Text(context.l10n.confirmAction,
-                style: const TextStyle(color: kAccent, fontSize: 15, fontWeight: FontWeight.w500)),
+            onPressed: adjustment.canMove ? () => _confirm(adjustment) : null,
+            style: TextButton.styleFrom(foregroundColor: kAccent),
+            child: Text(l.confirmAction),
           ),
         ],
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          // 说明文字
-          Padding(
-            padding: EdgeInsets.only(left: 2, bottom: 14),
-            child: Text(
-              context.l10n.scheduleSettingsAdjustDescription,
-              style: TextStyle(color: ac(context).hint, fontSize: 13, height: 1.6),
-            ),
+          Text(
+            l.scheduleSettingsAdjustDescription,
+            style: TextStyle(color: colors.hint, fontSize: 13, height: 1.6),
           ),
-
-          // ── 选择课表卡 ──
-          settingCard(context, [
-            SettingRow(
-              label: context.l10n.scheduleSettingsScheduleToAdjustLabel,
-              showDivider: false,
-              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                Text('1', style: TextStyle(color: ac(context).hint, fontSize: 15)),
-                const SizedBox(width: 4),
-                Icon(Icons.unfold_more, color: ac(context).hint, size: 18),
-              ]),
+          const SizedBox(height: 14),
+          _card([
+            ListTile(
+              title: Text(
+                l.scheduleSettingsScheduleToAdjustLabel,
+                style: TextStyle(color: colors.primaryText, fontSize: 15),
+              ),
+              subtitle: Text(config.name, style: TextStyle(color: colors.hint)),
+              trailing: state.allConfigs.length > 1
+                  ? Icon(Icons.unfold_more, color: colors.hint, size: 20)
+                  : null,
+              onTap: state.allConfigs.length > 1
+                  ? () => _pickSchedule(state)
+                  : null,
             ),
           ]),
-
           const SizedBox(height: 20),
-
-          // ── 日期选择卡 ──
-          settingCard(context, [
-            // 将 xxx 的课程
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              child: Row(children: [
-                Text(context.l10n.scheduleSettingsMoveFrom, style: TextStyle(color: ac(context).primaryText, fontSize: 15)),
-                const SizedBox(width: 10),
-                GestureDetector(
-                  onTap: () => _pickDate(_fromDate, (d) => setState(() => _fromDate = d)),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: ac(context).divider,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(_fmtDate(context, _fromDate),
-                        style: TextStyle(color: ac(context).primaryText, fontSize: 14)),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Text(context.l10n.scheduleSettingsMoveCoursesSuffix, style: TextStyle(color: ac(context).primaryText, fontSize: 15)),
-              ]),
+          _card([
+            _dateRow(config, source: true),
+            Divider(
+              height: 1,
+              indent: 16,
+              endIndent: 16,
+              color: colors.divider,
             ),
-            // 分隔线
-            Container(height: 0.5, color: const Color(0xFFE5E5EA), margin: const EdgeInsets.symmetric(horizontal: 16)),
-            // 移动到 xxx
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              child: Row(children: [
-                Text(context.l10n.scheduleSettingsMoveTo, style: TextStyle(color: ac(context).primaryText, fontSize: 15)),
-                const SizedBox(width: 10),
-                GestureDetector(
-                  onTap: () => _pickDate(_toDate, (d) => setState(() => _toDate = d)),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: ac(context).divider,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(_fmtDate(context, _toDate),
-                        style: TextStyle(color: ac(context).primaryText, fontSize: 14)),
-                  ),
-                ),
-              ]),
-            ),
+            _dateRow(config, source: false),
           ]),
-
-          const SizedBox(height: 24),
-
-          // 警告提示
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: const Color(0xFFFFD60A).withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: const Color(0xFFFFD60A).withValues(alpha: 0.25),
+          const SizedBox(height: 16),
+          if (adjustment.moving.isEmpty)
+            Text(
+              l.scheduleSettingsAdjustEmpty,
+              style: TextStyle(color: colors.hint),
+            )
+          else ...[
+            if (adjustment.sameDay) ...[
+              Text(
+                l.scheduleSettingsAdjustSameDay,
+                style: TextStyle(color: error),
+              ),
+              const SizedBox(height: 16),
+            ],
+            if (adjustment.conflicts.isNotEmpty) ...[
+              Text(
+                l.scheduleSettingsAdjustConflict,
+                style: TextStyle(color: error),
+              ),
+              const SizedBox(height: 8),
+              _courseList(adjustment.conflicts),
+              const SizedBox(height: 16),
+            ],
+            Text(
+              l.scheduleSettingsAdjustPreview,
+              style: TextStyle(
+                color: colors.secondaryText,
+                fontWeight: FontWeight.w600,
               ),
             ),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Icon(Icons.warning_amber_rounded, color: Color(0xFFFFD60A), size: 18),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  context.l10n.scheduleSettingsAdjustWarning,
-                  style: const TextStyle(color: Color(0xFFFFD60A), fontSize: 13, height: 1.5),
-                ),
-              ),
-            ]),
-          ),
+            const SizedBox(height: 8),
+            _courseList(adjustment.moving),
+          ],
         ],
       ),
     );
@@ -666,7 +720,13 @@ class _AddedCoursesPageState extends State<AddedCoursesPage> {
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             const SizedBox(width: 8),
             const Icon(Icons.arrow_back_ios, color: kAccent, size: 17),
-            Text(context.l10n.scheduleSettingsMoreTitle, style: const TextStyle(color: kAccent, fontSize: 15)),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(context.l10n.scheduleSettingsMoreTitle,
+                    style: const TextStyle(color: kAccent, fontSize: 15)),
+              ),
+            ),
           ]),
         ),
         leadingWidth: 72,
@@ -687,231 +747,226 @@ class _AddedCoursesPageState extends State<AddedCoursesPage> {
           ),
         ],
       ),
-      body: Stack(
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
         children: [
-          // ── 课程列表 ──
-          ListView(
-            padding: EdgeInsets.fromLTRB(16, 12, 16, _editing ? 80 : 16),
-            children: [
-              // 统计 + 全选行
-              Padding(
-                padding: const EdgeInsets.only(left: 2, bottom: 10),
-                child: Row(children: [
-                  Text(
-                    context.l10n.scheduleSettingsCoursesCount(courses.length),
-                    style: TextStyle(color: ac(context).hint, fontSize: 13),
-                  ),
-                  if (_editing && courses.isNotEmpty) ...[
-                    const Spacer(),
-                    GestureDetector(
-                      onTap: () {
-                        setState(() {
-                          if (allSelected) {
-                            _selected.clear();
-                          } else {
-                            _selected.addAll(courses.map((c) => c.id));
-                          }
-                        });
-                      },
-                      child: Text(
-                        allSelected ? context.l10n.scheduleSettingsUnselectAll : context.l10n.scheduleSettingsSelectAll,
-                        style: const TextStyle(color: kAccent, fontSize: 13),
-                      ),
-                    ),
-                  ] else if (!_editing)
-                    Text('  ${context.l10n.classTimeSwipeHint}', style: TextStyle(color: ac(context).hint, fontSize: 13)),
-                ]),
+          // 统计 + 全选行
+          Padding(
+            padding: const EdgeInsets.only(left: 2, bottom: 10),
+            child: Wrap(alignment: WrapAlignment.spaceBetween, spacing: 8, runSpacing: 4, children: [
+              Text(
+                context.l10n.scheduleSettingsCoursesCount(courses.length),
+                style: TextStyle(color: ac(context).hint, fontSize: 13),
               ),
-
-              if (courses.isEmpty)
-                Center(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 60),
-                    child: Column(children: [
-                      Icon(Icons.library_books_outlined, color: ac(context).hint, size: 48),
-                      const SizedBox(height: 12),
-                      Text(context.l10n.scheduleSettingsNoCourses, style: TextStyle(color: ac(context).hint, fontSize: 15)),
-                    ]),
-                  ),
-                )
-              else
-                Container(
-                  decoration: BoxDecoration(
-                    color: ac(context).card,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Column(
-                    children: List.generate(courses.length, (i) {
-                      final c = courses[i];
-                      final color = c.effectiveColor;
-                      final isSelected = _selected.contains(c.id);
-                      final isLast = i == courses.length - 1;
-
-                      final row = GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: _editing
-                            ? () => _toggleSelect(c.id)
-                            : () {
-                                final appState = AppStateScope.of(context);
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    fullscreenDialog: true,
-                                    builder: (_) => AddCoursePage(
-                                      editCourse: c,
-                                      onEdit: (updated) => appState.editCourse(updated),
-                                    ),
-                                  ),
-                                );
-                              },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-                          child: Row(children: [
-                            // 编辑模式：选择圆圈
-                            if (_editing) ...[
-                              AnimatedContainer(
-                                duration: const Duration(milliseconds: 180),
-                                width: 22, height: 22,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: isSelected ? const Color(0xFFFF3B5C) : Colors.transparent,
-                                  border: Border.all(
-                                    color: isSelected ? const Color(0xFFFF3B5C) : ac(context).hint,
-                                    width: 2,
-                                  ),
-                                ),
-                                child: isSelected
-                                    ? Icon(Icons.check, color: ac(context).primaryText, size: 13)
-                                    : null,
-                              ),
-                              const SizedBox(width: 12),
-                            ],
-                            // 颜色圆点
-                            Container(
-                              width: 10, height: 10,
-                              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-                            ),
-                            const SizedBox(width: 10),
-                            // 课程名
-                            Expanded(
-                              child: Text(c.name,
-                                  style: TextStyle(color: ac(context).primaryText, fontSize: 15),
-                                  overflow: TextOverflow.ellipsis),
-                            ),
-                            // 时间信息
-                            Text(
-                              context.l10n.scheduleSettingsCourseTimeItem(
-                                _weekdayShort(context, c.day),
-                                c.startSection,
-                                c.startSection + c.span - 1,
-                              ),
-                              style: TextStyle(color: ac(context).hint, fontSize: 13),
-                            ),
-                            if (!_editing) ...[
-                              const SizedBox(width: 4),
-                              Icon(Icons.chevron_right, color: ac(context).hint, size: 16),
-                            ],
-                          ]),
-                        ),
-                      );
-
-                      if (_editing) {
-                        return Column(children: [
-                          row,
-                          if (!isLast)
-                            Container(height: 0.5, color: const Color(0xFFE5E5EA),
-                                margin: const EdgeInsets.symmetric(horizontal: 16)),
-                        ]);
+              if (_editing && courses.isNotEmpty) ...[
+                GestureDetector(
+                  onTap: () {
+                    setState(() {
+                      if (allSelected) {
+                        _selected.clear();
+                      } else {
+                        _selected.addAll(courses.map((c) => c.id));
                       }
-
-                      // 非编辑模式：Dismissible 左滑删除
-                      return Column(children: [
-                        Dismissible(
-                          key: ValueKey(c.id),
-                          direction: DismissDirection.endToStart,
-                          background: Container(
-                            alignment: Alignment.centerRight,
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            color: const Color(0xFFFF3B5C).withValues(alpha: 0.15),
-                            child: const Icon(Icons.delete_outline, color: Color(0xFFFF3B5C), size: 22),
-                          ),
-                          confirmDismiss: (_) async =>
-                              await showDialog<bool>(
-                                context: context,
-                                builder: (_) => AlertDialog(
-                                  backgroundColor: ac(context).card,
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                                  title: Text(context.l10n.schedulePageDeleteCourse),
-                                  content: Text(context.l10n.scheduleSettingsDeleteNamedCourseMessage(c.name),
-                                      style: TextStyle(color: ac(context).hint)),
-                                  actions: [
-                                    TextButton(
-                                        onPressed: () => Navigator.pop(context, false),
-                                        child: Text(context.l10n.cancelAction, style: TextStyle(color: ac(context).hint))),
-                                    TextButton(
-                                        onPressed: () => Navigator.pop(context, true),
-                                        child: Text(context.l10n.deleteAction,
-                                            style: TextStyle(color: Color(0xFFFF3B5C)))),
-                                  ],
-                                ),
-                              ) ?? false,
-                          onDismissed: (_) {
-                            s.deleteCourse(c.id);
-                            showAppToast(context, context.l10n.scheduleSettingsDeleteSuccess);
-                          },
-                          child: row,
-                        ),
-                        if (!isLast)
-                          Container(height: 0.5, color: const Color(0xFFE5E5EA),
-                              margin: const EdgeInsets.symmetric(horizontal: 16)),
-                      ]);
-                    }),
+                    });
+                  },
+                  child: Text(
+                    allSelected ? context.l10n.scheduleSettingsUnselectAll : context.l10n.scheduleSettingsSelectAll,
+                    style: const TextStyle(color: kAccent, fontSize: 13),
                   ),
                 ),
-            ],
+              ] else if (!_editing)
+                Text(context.l10n.classTimeSwipeHint,
+                    style: TextStyle(color: ac(context).hint, fontSize: 13)),
+            ]),
           ),
 
-          // ── 编辑模式底部工具栏 ──
-          if (_editing)
-            Positioned(
-              left: 0, right: 0, bottom: 0,
-              child: Container(
+          if (courses.isEmpty)
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 60),
+                child: Column(children: [
+                  Icon(Icons.library_books_outlined, color: ac(context).hint, size: 48),
+                  const SizedBox(height: 12),
+                  Text(context.l10n.scheduleSettingsNoCourses, style: TextStyle(color: ac(context).hint, fontSize: 15)),
+                ]),
+              ),
+            )
+          else
+            Container(
+              decoration: BoxDecoration(
                 color: ac(context).card,
-                padding: EdgeInsets.fromLTRB(
-                    20, 12, 20, MediaQuery.of(context).padding.bottom + 12),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    // 左：清空当前课表
-                    TextButton.icon(
-                      onPressed: () => _clearAll(s),
-                      icon: const Icon(Icons.delete_sweep_outlined,
-                          color: Color(0xFFFF3B5C), size: 18),
-                      label: Text(context.l10n.scheduleSettingsClearCurrentSchedule,
-                          style: const TextStyle(color: Color(0xFFFF3B5C), fontSize: 14)),
-                    ),
-                    // 中：删除已选（仅有选中时显示）
-                    if (_selected.isNotEmpty)
-                      TextButton(
-                        onPressed: () => _deleteSelected(s),
-                        child: Text(
-                          context.l10n.scheduleSettingsDeleteSelectedAction(_selected.length),
-                          style: const TextStyle(color: Color(0xFFFF3B5C), fontSize: 14),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                children: List.generate(courses.length, (i) {
+                  final c = courses[i];
+                  final color = c.effectiveColor;
+                  final isSelected = _selected.contains(c.id);
+                  final isLast = i == courses.length - 1;
+
+                  final row = GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _editing
+                        ? () => _toggleSelect(c.id)
+                        : () {
+                            final appState = AppStateScope.of(context);
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                fullscreenDialog: true,
+                                builder: (_) => AddCoursePage(
+                                  editCourse: c,
+                                  onEdit: (updated) => appState.editCourse(updated),
+                                ),
+                              ),
+                            );
+                          },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                      child: Row(children: [
+                        // 编辑模式：选择圆圈
+                        if (_editing) ...[
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            width: 22, height: 22,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: isSelected ? const Color(0xFFFF3B5C) : Colors.transparent,
+                              border: Border.all(
+                                color: isSelected ? const Color(0xFFFF3B5C) : ac(context).hint,
+                                width: 2,
+                              ),
+                            ),
+                            child: isSelected
+                                ? Icon(Icons.check, color: ac(context).primaryText, size: 13)
+                                : null,
+                          ),
+                          const SizedBox(width: 12),
+                        ],
+                        // 颜色圆点
+                        Container(
+                          width: 10, height: 10,
+                          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
                         ),
-                      ),
-                    // 右：添加课程
-                    TextButton.icon(
-                      onPressed: () => _addCourse(context, s),
-                      icon: const Icon(Icons.add_circle_outline,
-                          color: kAccent, size: 18),
-                      label: Text(context.l10n.courseEditorAddTitle,
-                          style: const TextStyle(color: kAccent, fontSize: 14)),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: OverflowBar(
+                            alignment: MainAxisAlignment.spaceBetween,
+                            spacing: 8,
+                            overflowSpacing: 4,
+                            children: [
+                              Text(c.name,
+                                  style: TextStyle(color: ac(context).primaryText, fontSize: 15)),
+                              Text(
+                                context.l10n.scheduleSettingsCourseTimeItem(
+                                  context.courseTimeWeekday(c.day),
+                                  c.startSection,
+                                  c.startSection + c.span - 1,
+                                ),
+                                style: TextStyle(color: ac(context).hint, fontSize: 13),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (!_editing) ...[
+                          const SizedBox(width: 4),
+                          Icon(Icons.chevron_right, color: ac(context).hint, size: 16),
+                        ],
+                      ]),
                     ),
-                  ],
-                ),
+                  );
+
+                  if (_editing) {
+                    return Column(children: [
+                      row,
+                      if (!isLast)
+                        Container(height: 0.5, color: const Color(0xFFE5E5EA),
+                            margin: const EdgeInsets.symmetric(horizontal: 16)),
+                    ]);
+                  }
+
+                  // 非编辑模式：Dismissible 左滑删除
+                  return Column(children: [
+                    Dismissible(
+                      key: ValueKey(c.id),
+                      direction: DismissDirection.endToStart,
+                      background: Container(
+                        alignment: Alignment.centerRight,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        color: const Color(0xFFFF3B5C).withValues(alpha: 0.15),
+                        child: const Icon(Icons.delete_outline, color: Color(0xFFFF3B5C), size: 22),
+                      ),
+                      confirmDismiss: (_) async =>
+                          await showDialog<bool>(
+                            context: context,
+                            builder: (_) => AlertDialog(
+                              backgroundColor: ac(context).card,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              title: Text(context.l10n.schedulePageDeleteCourse),
+                              content: Text(context.l10n.scheduleSettingsDeleteNamedCourseMessage(c.name),
+                                  style: TextStyle(color: ac(context).hint)),
+                              actions: [
+                                TextButton(
+                                    onPressed: () => Navigator.pop(context, false),
+                                    child: Text(context.l10n.cancelAction, style: TextStyle(color: ac(context).hint))),
+                                TextButton(
+                                    onPressed: () => Navigator.pop(context, true),
+                                    child: Text(context.l10n.deleteAction,
+                                        style: TextStyle(color: Color(0xFFFF3B5C)))),
+                              ],
+                            ),
+                          ) ?? false,
+                      onDismissed: (_) {
+                        s.deleteCourse(c.id);
+                        showAppToast(context, context.l10n.scheduleSettingsDeleteSuccess);
+                      },
+                      child: row,
+                    ),
+                    if (!isLast)
+                      Container(height: 0.5, color: const Color(0xFFE5E5EA),
+                          margin: const EdgeInsets.symmetric(horizontal: 16)),
+                  ]);
+                }),
               ),
             ),
         ],
+      ),
+
+      bottomNavigationBar: !_editing ? null : Container(
+        color: ac(context).card,
+        padding: EdgeInsets.fromLTRB(
+            20, 12, 20, MediaQuery.of(context).padding.bottom + 12),
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            // 左：清空当前课表
+            TextButton.icon(
+              onPressed: () => _clearAll(s),
+              icon: const Icon(Icons.delete_sweep_outlined,
+                  color: Color(0xFFFF3B5C), size: 18),
+              label: Text(context.l10n.scheduleSettingsClearCurrentSchedule,
+                  style: const TextStyle(color: Color(0xFFFF3B5C), fontSize: 14)),
+            ),
+            // 中：删除已选（仅有选中时显示）
+            if (_selected.isNotEmpty)
+              TextButton(
+                onPressed: () => _deleteSelected(s),
+                child: Text(
+                  context.l10n.scheduleSettingsDeleteSelectedAction(_selected.length),
+                  style: const TextStyle(color: Color(0xFFFF3B5C), fontSize: 14),
+                ),
+              ),
+            // 右：添加课程
+            TextButton.icon(
+              onPressed: () => _addCourse(context, s),
+              icon: const Icon(Icons.add_circle_outline,
+                  color: kAccent, size: 18),
+              label: Text(context.l10n.courseEditorAddTitle,
+                  style: const TextStyle(color: kAccent, fontSize: 14)),
+            ),
+          ],
+        ),
       ),
     );
   }

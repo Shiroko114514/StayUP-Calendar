@@ -30,6 +30,22 @@
   "themeModeLight": "Light",
   "themeModeDark": "Dark",
   "courseReminder": "Course Reminder",
+  "courseReminderChannelDescription": "Get notified before class starts.",
+  "courseReminderLeadTime": "Remind me {minutes, plural, =1{1 minute} other{{minutes} minutes}} before class",
+  "@courseReminderLeadTime": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "reminderNotificationsOff": "Notifications are off. Only in-app reminders are available. Allow notifications in system settings.",
+  "reminderChannelOff": "Course notifications are off. Enable the Course Reminders channel in settings.",
+  "reminderBannersOff": "Banners are off. Reminders may only appear in the notification center.",
+  "reminderInexact": "Reminders may be delayed without exact alarm permission.",
+  "reminderUnavailable": "System notifications are unavailable. Only in-app reminders are available.",
+  "reminderOpenSettings": "Open settings",
+  "reminderSettingsError": "Unable to open settings. Check notification permissions manually.",
   "widgetSync": "Widget Sync",
   "setBackgroundFormat": "Background Format",
   "materialDynamicColor": "Material Dynamic Color",
@@ -45,8 +61,6 @@
   "dateFormatCustomDialogEmpty": "Please enter a date format",
   "dateFormatCustomDialogInvalid": "Invalid date format pattern",
   "languageFollowSystem": "Follow System",
-  "languageChangedRestartTitle": "Language changed",
-  "languageChangedRestartMessage": "The app will close to apply the new language. Please reopen it.",
   "languageForceChineseSimplified": "中文（简体）",
   "languageForceChineseTraditional": "中文（繁體）",
   "languageForceEnglish": "English",
@@ -95,7 +109,7 @@
   "schoolImportMoreSchools": "More universities are being adapted",
   "schoolImportNoticeTitle": "Notes",
   "schoolImportParseDoneTitle": "Parsing completed",
-  "schoolImportParseDoneMessage": "Parsed {count} courses. Create a new schedule and import?",
+  "schoolImportParseDoneMessage": "Found {count, plural, =1{1 course} other{{count} courses}}. Import into a new schedule?",
   "@schoolImportParseDoneMessage": {
     "placeholders": {
       "count": {
@@ -104,7 +118,7 @@
     }
   },
   "schoolImportAction": "Import",
-  "schoolImportSuccess": "Created a new schedule and imported {count} courses",
+  "schoolImportSuccess": "Created a new schedule and imported {count, plural, =1{1 course} other{{count} courses}}",
   "@schoolImportSuccess": {
     "placeholders": {
       "count": {
@@ -218,7 +232,7 @@
     }
   },
   "courseReminderLocationUnknown": "Unknown location",
-  "courseReminderNotificationBody": "In {minutes} minutes, you have {courseName} at {location}",
+  "courseReminderNotificationBody": "In {minutes, plural, =1{1 minute} other{{minutes} minutes}}, you have {courseName} at {location}",
   "@courseReminderNotificationBody": {
     "placeholders": {
       "minutes": {
@@ -252,7 +266,7 @@
   "classTimeEditPageTitle": "Edit Timetable",
   "classTimeCheckOrder": "Check Order",
   "classTimeOrderOkTitle": "No Conflicts",
-  "classTimeOrderConflicts": "{count} conflict(s) found",
+  "classTimeOrderConflicts": "{count, plural, =1{1 conflict} other{{count} conflicts}} found",
   "@classTimeOrderConflicts": {
     "placeholders": {
       "count": {
@@ -274,7 +288,7 @@
       }
     }
   },
-  "classTimeSectionListHint": "Adjust start times; extra sections don't affect the display.\nTo change the number of visible sections, go to Schedule Settings \u203a Sections per Day.",
+  "classTimeSectionListHint": "Adjust start times here. Extra sections stay hidden.\nTo change how many sections appear, go to Schedule Settings › Schedule Data › Sections per day.",
   "classTimeReset": "Reset to default times",
   "classTimeEditNameTitle": "Edit Name",
   "classTimeDurationPickerTitle": "Section duration (minutes)",
@@ -383,8 +397,23 @@
   "courseEditorAutoPickNoConflict": "Auto pick (avoid conflicts)",
   "scheduleSettingsTitle": "Schedule Settings",
   "scheduleSettingsDataTitle": "Schedule Data",
+  "appearanceTheme": "Accent color",
+  "appearanceBackground": "Schedule background",
+  "appearanceChoose": "Choose from gallery",
+  "appearanceReplace": "Change photo",
+  "appearanceRemove": "Remove background",
+  "appearanceOpacity": "Photo opacity",
+  "appearanceDefault": "App default",
+  "appearanceBlue": "Blue",
+  "appearancePurple": "Purple",
+  "appearancePink": "Pink",
+  "appearanceOrange": "Orange",
+  "appearanceGreen": "Green",
+  "appearancePickError": "Unable to open the photo. Check photo access or try another image.",
+  "appearanceSaveError": "Could not save the background. Check available storage.",
+  "appearanceMissing": "Background unavailable. Choose another photo.",
   "scheduleSettingsAppearanceTitle": "Schedule Appearance",
-  "scheduleSettingsAdjustToolTitle": "Adjust Tool",
+  "scheduleSettingsAdjustToolTitle": "Reschedule Classes",
   "scheduleSettingsScheduleNameLabel": "Schedule Name",
   "scheduleSettingsRenameTitle": "Rename Schedule",
   "scheduleSettingsRenameHint": "Enter schedule name",
@@ -403,14 +432,18 @@
       "toDate": {}
     }
   },
-  "scheduleSettingsAdjustDescription": "Move courses from one date to another for schedule adjustment. Please use carefully.",
+  "scheduleSettingsAdjustDescription": "Move all classes on one date to another date in the same schedule. Class periods and other occurrences stay the same.",
   "scheduleSettingsScheduleToAdjustLabel": "Schedule to adjust",
-  "scheduleSettingsMoveFrom": "Move",
-  "scheduleSettingsMoveCoursesSuffix": "courses",
-  "scheduleSettingsMoveTo": "to",
-  "scheduleSettingsAdjustWarning": "This action cannot be undone. Please confirm the selected dates before continuing.",
+  "scheduleSettingsMoveFrom": "From",
+  "scheduleSettingsMoveTo": "To",
+  "scheduleSettingsAdjustPreview": "Classes to move",
+  "scheduleSettingsAdjustEmpty": "No classes on the original date. Choose another date.",
+  "scheduleSettingsAdjustSameDay": "Choose two different dates.",
+  "scheduleSettingsAdjustConflict": "These classes overlap with the ones you’re moving. Choose another destination date.",
+  "scheduleSettingsAdjustChanged": "The schedule changed. Please review the classes again.",
+  "scheduleSettingsAdjustWarning": "Move these classes? This action cannot be undone.",
   "scheduleSettingsDeleteCoursesTitle": "Delete Courses",
-  "scheduleSettingsDeleteSelectedMessage": "Delete {count} selected courses?",
+  "scheduleSettingsDeleteSelectedMessage": "Delete {count, plural, =1{the selected course} other{{count} selected courses}}?",
   "@scheduleSettingsDeleteSelectedMessage": {
     "placeholders": {
       "count": {
@@ -419,7 +452,7 @@
     }
   },
   "scheduleSettingsClearScheduleTitle": "Clear Schedule",
-  "scheduleSettingsClearAllMessage": "Delete all {count} courses in this schedule? This cannot be undone.",
+  "scheduleSettingsClearAllMessage": "Delete {count, plural, =1{the only course} other{all {count} courses}} in this schedule? This cannot be undone.",
   "@scheduleSettingsClearAllMessage": {
     "placeholders": {
       "count": {
@@ -437,7 +470,7 @@
       }
     }
   },
-  "scheduleSettingsCoursesCount": "{count} courses",
+  "scheduleSettingsCoursesCount": "{count, plural, =1{1 course} other{{count} courses}}",
   "@scheduleSettingsCoursesCount": {
     "placeholders": {
       "count": {
@@ -478,7 +511,7 @@
   "courseEditorAddSuccess": "Course added",
   "courseEditorEditSuccess": "Course updated",
   "scheduleSettingsDeleteSuccess": "Course deleted",
-  "scheduleSettingsDeleteSelectedSuccess": "Deleted {count} courses",
+  "scheduleSettingsDeleteSelectedSuccess": "Deleted {count, plural, =1{1 course} other{{count} courses}}",
   "@scheduleSettingsDeleteSelectedSuccess": {
     "placeholders": {
       "count": {

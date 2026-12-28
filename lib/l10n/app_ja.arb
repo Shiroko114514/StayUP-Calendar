@@ -30,6 +30,22 @@
   "themeModeLight": "ライト",
   "themeModeDark": "ダーク",
   "courseReminder": "授業リマインダー",
+  "courseReminderChannelDescription": "授業の開始前に通知します。",
+  "courseReminderLeadTime": "授業の{minutes}分前に通知",
+  "@courseReminderLeadTime": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "reminderNotificationsOff": "通知がオフのため、アプリ内でのみお知らせします。システム設定で通知を許可してください。",
+  "reminderChannelOff": "授業リマインダーの通知がオフです。システム設定で有効にしてください。",
+  "reminderBannersOff": "バナーがオフのため、通知センターにのみ表示される場合があります。",
+  "reminderInexact": "正確なアラームが許可されていないため、通知が遅れる場合があります。",
+  "reminderUnavailable": "システム通知を利用できないため、アプリ内でのみお知らせします。",
+  "reminderOpenSettings": "設定を開く",
+  "reminderSettingsError": "設定を開けませんでした。通知の権限を確認してください。",
   "widgetSync": "ウィジェット同期",
   "setBackgroundFormat": "背景フォーマット設定",
   "materialDynamicColor": "Material 動的カラー",
@@ -45,8 +61,6 @@
   "dateFormatCustomDialogEmpty": "日付形式を入力してください",
   "dateFormatCustomDialogInvalid": "日付形式が無効です。パターンを確認してください",
   "languageFollowSystem": "システム設定に従う",
-  "languageChangedRestartTitle": "言語を変更しました",
-  "languageChangedRestartMessage": "新しい言語を適用するため、アプリを自動終了します。再度起動してください。",
   "languageForceChineseSimplified": "中文（简体）",
   "languageForceChineseTraditional": "中文（繁體）",
   "languageForceEnglish": "English",
@@ -139,7 +153,7 @@
   },
   "schoolImportSeasonSpringShort": "春",
   "schoolImportSeasonFallShort": "秋",
-  "schoolImportScheduleNameByTerm": "{year} {season}",
+  "schoolImportScheduleNameByTerm": "{year}{season}",
   "@schoolImportScheduleNameByTerm": {
     "placeholders": {
       "year": {
@@ -274,7 +288,7 @@
       }
     }
   },
-  "classTimeSectionListHint": "開始時刻を調整してください。余分なコマは表示に影響しません。\n表示するコマ数を変更するには、時間割設定 › 1日のコマ数 に移動してください。",
+  "classTimeSectionListHint": "開始時刻を調整してください。余分なコマは表示されません。\n表示するコマ数は「時間割設定 › 時間割データ › 1日の授業数」で変更できます。",
   "classTimeReset": "デフォルト時刻にリセット",
   "classTimeEditNameTitle": "名前を編集",
   "classTimeDurationPickerTitle": "コマの長さ（分）",
@@ -383,6 +397,21 @@
   "courseEditorAutoPickNoConflict": "自動選択（既存授業と衝突回避）",
   "scheduleSettingsTitle": "時間割設定",
   "scheduleSettingsDataTitle": "時間割データ",
+  "appearanceTheme": "テーマカラー",
+  "appearanceBackground": "時間割の背景",
+  "appearanceChoose": "アルバムから選択",
+  "appearanceReplace": "画像を変更",
+  "appearanceRemove": "背景を削除",
+  "appearanceOpacity": "画像の不透明度",
+  "appearanceDefault": "アプリの既定色",
+  "appearanceBlue": "青",
+  "appearancePurple": "紫",
+  "appearancePink": "ピンク",
+  "appearanceOrange": "オレンジ",
+  "appearanceGreen": "緑",
+  "appearancePickError": "画像を読み込めません。写真へのアクセス権を確認するか、別の画像を選んでください。",
+  "appearanceSaveError": "背景を保存できません。空き容量を確認してください。",
+  "appearanceMissing": "背景画像が見つかりません。もう一度選択してください。",
   "scheduleSettingsAppearanceTitle": "時間割の外観",
   "scheduleSettingsAdjustToolTitle": "振替ツール",
   "scheduleSettingsScheduleNameLabel": "時間割名",
@@ -403,12 +432,16 @@
       "toDate": {}
     }
   },
-  "scheduleSettingsAdjustDescription": "振替休日などの調整用に、ある日の授業を別の日に移動できます。慎重に操作してください。",
+  "scheduleSettingsAdjustDescription": "指定日のすべての授業を同じ時間割の別の日に移動します。時限や他の日の授業は変わりません。",
   "scheduleSettingsScheduleToAdjustLabel": "調整対象の時間割",
   "scheduleSettingsMoveFrom": "移動元",
-  "scheduleSettingsMoveCoursesSuffix": "の授業",
   "scheduleSettingsMoveTo": "移動先",
-  "scheduleSettingsAdjustWarning": "この操作は取り消せません。実行前に日付を確認してください。",
+  "scheduleSettingsAdjustPreview": "移動する授業",
+  "scheduleSettingsAdjustEmpty": "移動元に授業がありません。別の日を選んでください。",
+  "scheduleSettingsAdjustSameDay": "異なる日付を選んでください。",
+  "scheduleSettingsAdjustConflict": "以下の授業と時限が重なります。別の移動先を選んでください。",
+  "scheduleSettingsAdjustChanged": "時間割が更新されました。授業をもう一度確認してください。",
+  "scheduleSettingsAdjustWarning": "授業を移動しますか？この操作は取り消せません。",
   "scheduleSettingsDeleteCoursesTitle": "授業を削除",
   "scheduleSettingsDeleteSelectedMessage": "選択した{count}件の授業を削除しますか？",
   "@scheduleSettingsDeleteSelectedMessage": {

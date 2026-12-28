@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../common_widgets.dart';
 import '../l10n.dart';
+import '../local_notification_service.dart';
 import '../models.dart';
 
 class GlobalSettingsPage extends StatefulWidget {
@@ -18,37 +18,84 @@ class _GlobalSettingsPageState extends State<GlobalSettingsPage> {
   static const String _customDateFormatOption = '__custom_date_format_option__';
 
   final bool _widgetSync = false;
-  bool _isExitingForLocaleChange = false;
+  final _notifications = LocalNotificationService.instance;
+  late final AppLifecycleListener _lifecycle;
+  ReminderAccess? _access;
+  bool _requestingAccess = false;
 
-  void _showRestartAndExitNotice(BuildContext context) {
-    // 语言切换后当前页面可能仍保留旧文案，统一提示并退出以重启生效。
-    if (_isExitingForLocaleChange) return;
-    _isExitingForLocaleChange = true;
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _refreshAccess);
+    _refreshAccess();
+  }
 
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: ac(ctx).card,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        title: Text(
-          ctx.l10n.languageChangedRestartTitle,
-          style: TextStyle(
-            color: ac(ctx).primaryText,
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refreshAccess() async {
+    if (_requestingAccess) return;
+    final access = await _notifications.reminderAccess();
+    if (mounted && !_requestingAccess) setState(() => _access = access);
+  }
+
+  Future<void> _toggleReminder(AppState state, bool enabled) async {
+    if (!enabled) {
+      state.updateCourseReminderEnabled(false);
+      return;
+    }
+    if (_requestingAccess) return;
+    _requestingAccess = true;
+    final access = await _notifications.reminderAccess(request: true);
+    _requestingAccess = false;
+    if (!mounted) return;
+    setState(() => _access = access);
+    state.updateCourseReminderEnabled(true);
+  }
+
+  Widget _permissionNotice(ReminderAccess access) {
+    final l10n = context.l10n;
+    final message = switch (access) {
+      ReminderAccess.notificationsOff => l10n.reminderNotificationsOff,
+      ReminderAccess.channelOff => l10n.reminderChannelOff,
+      ReminderAccess.bannersOff => l10n.reminderBannersOff,
+      ReminderAccess.inexact => l10n.reminderInexact,
+      ReminderAccess.unavailable => l10n.reminderUnavailable,
+      ReminderAccess.ready => null,
+    };
+    if (message == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(color: ac(context).hint, fontSize: 13),
+            ),
           ),
-        ),
-        content: Text(
-          ctx.l10n.languageChangedRestartMessage,
-          style: TextStyle(color: ac(ctx).hint, fontSize: 14),
-        ),
+          if (access != ReminderAccess.unavailable)
+            TextButton(
+              onPressed: () async {
+                final opened = await _notifications.openReminderSettings(
+                  access,
+                );
+                if (!mounted) return;
+                if (!opened) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(l10n.reminderSettingsError)),
+                  );
+                }
+                await _refreshAccess();
+              },
+              child: Text(l10n.reminderOpenSettings),
+            ),
+        ],
       ),
     );
-
-    Future.delayed(const Duration(milliseconds: 1200), () {
-      SystemNavigator.pop();
-    });
   }
 
   void _showWip(BuildContext context) {
@@ -110,91 +157,41 @@ class _GlobalSettingsPageState extends State<GlobalSettingsPage> {
     }
   }
 
-  String _courseReminderLabel(int minutes) {
-    switch (minutes) {
-      case 0:
-        return '无';
-      case 5:
-        return '5分钟前';
-      case 10:
-        return '10分钟前';
-      case 15:
-        return '15分钟前';
-      case 30:
-        return '30分钟前';
-      default:
-        return '$minutes分钟前';
-    }
+  Widget _settingSwitch(bool value, ValueChanged<bool> onChanged) {
+    return Switch(value: value, onChanged: onChanged);
   }
 
-  void _showCourseReminderPicker(BuildContext context, AppState appState) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: ac(context).card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      builder: (_) {
-        const options = [0, 5, 10, 15, 30];
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 36),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                context.l10n.courseReminder,
-                style: TextStyle(
-                  color: ac(context).primaryText,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 12),
-              ...options.map(
-                (minutes) => GestureDetector(
-                  onTap: () {
-                    appState.updateCourseReminderMinutes(minutes);
-                    Navigator.pop(context);
-                  },
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 14,
-                      horizontal: 4,
+  Widget _courseReminderDropdown(BuildContext context, AppState appState) {
+    final colors = ac(context);
+    final minutes = appState.courseReminderMinutes;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        children: [
+          DropdownButtonHideUnderline(
+            child: DropdownButton<int>(
+              value: minutes,
+              isExpanded: true,
+              dropdownColor: colors.card,
+              borderRadius: BorderRadius.circular(12),
+              iconEnabledColor: colors.hint,
+              style: TextStyle(color: colors.primaryText, fontSize: 14),
+              items: [
+                for (final option in {...kCourseReminderMinuteOptions, minutes})
+                  if (option > 0)
+                    DropdownMenuItem(
+                      value: option,
+                      child: Text(context.l10n.courseReminderLeadTime(option)),
                     ),
-                    decoration: BoxDecoration(
-                      border: Border(
-                        bottom: BorderSide(color: ac(context).divider, width: 0.5),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Text(
-                          _courseReminderLabel(minutes),
-                          style: TextStyle(
-                            color: minutes == appState.courseReminderMinutes
-                                ? const Color(0xFF4ECDC4)
-                                : ac(context).primaryText,
-                            fontSize: 15,
-                          ),
-                        ),
-                        const Spacer(),
-                        if (minutes == appState.courseReminderMinutes)
-                          const Icon(
-                            Icons.check,
-                            color: Color(0xFF4ECDC4),
-                            size: 18,
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
+              ],
+              onChanged: (value) {
+                if (value != null) appState.updateCourseReminderMinutes(value);
+              },
+            ),
           ),
-        );
-      },
+          Divider(height: 0.5, thickness: 0.5, color: colors.divider),
+        ],
+      ),
     );
   }
 
@@ -207,7 +204,7 @@ class _GlobalSettingsPageState extends State<GlobalSettingsPage> {
 
   String? _datePatternSample(String pattern) {
     try {
-      return DateFormat(pattern).format(DateTime.now());
+      return DateFormat(pattern, context.dateLocale).format(DateTime.now());
     } catch (_) {
       return null;
     }
@@ -264,7 +261,11 @@ class _GlobalSettingsPageState extends State<GlobalSettingsPage> {
             children: [
               Text(
                 l10n.dateFormatCustomDialogHelper,
-                style: TextStyle(color: ac(ctx).hint, fontSize: 13, height: 1.5),
+                style: TextStyle(
+                  color: ac(ctx).hint,
+                  fontSize: 13,
+                  height: 1.5,
+                ),
               ),
               const SizedBox(height: 12),
               TextField(
@@ -327,6 +328,8 @@ class _GlobalSettingsPageState extends State<GlobalSettingsPage> {
     // 预设格式 + 自定义入口共用一个选择面板。
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: ac(context).card,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
@@ -341,7 +344,7 @@ class _GlobalSettingsPageState extends State<GlobalSettingsPage> {
           kDateFormatMonDY,
           _customDateFormatOption,
         ];
-        return Padding(
+        return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 36),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -384,21 +387,25 @@ class _GlobalSettingsPageState extends State<GlobalSettingsPage> {
                     ),
                     decoration: BoxDecoration(
                       border: Border(
-                        bottom: BorderSide(color: ac(context).divider, width: 0.5),
+                        bottom: BorderSide(
+                          color: ac(context).divider,
+                          width: 0.5,
+                        ),
                       ),
                     ),
                     child: Row(
                       children: [
-                        Text(
-                          label,
-                          style: TextStyle(
-                            color: isSelected
-                                ? const Color(0xFF4ECDC4)
-                                : ac(context).primaryText,
-                            fontSize: 15,
+                        Expanded(
+                          child: Text(
+                            label,
+                            style: TextStyle(
+                              color: isSelected
+                                  ? const Color(0xFF4ECDC4)
+                                  : ac(context).primaryText,
+                              fontSize: 15,
+                            ),
                           ),
                         ),
-                        const Spacer(),
                         if (isSelected)
                           const Icon(
                             Icons.check,
@@ -420,6 +427,8 @@ class _GlobalSettingsPageState extends State<GlobalSettingsPage> {
   void _showLanguagePicker(BuildContext context, AppState appState) {
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: ac(context).card,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
@@ -432,7 +441,7 @@ class _GlobalSettingsPageState extends State<GlobalSettingsPage> {
           kLocaleModeEnglish,
           kLocaleModeJapanese,
         ];
-        return Padding(
+        return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 36),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -450,13 +459,8 @@ class _GlobalSettingsPageState extends State<GlobalSettingsPage> {
               ...options.map(
                 (mode) => GestureDetector(
                   onTap: () {
-                    final changed = mode != appState.localeMode;
                     appState.updateLocaleMode(mode);
                     Navigator.pop(context);
-                    // 切换语言后提示重启，避免局部缓存文案造成体验不一致。
-                    if (changed) {
-                      _showRestartAndExitNotice(context);
-                    }
                   },
                   child: Container(
                     width: double.infinity,
@@ -466,21 +470,25 @@ class _GlobalSettingsPageState extends State<GlobalSettingsPage> {
                     ),
                     decoration: BoxDecoration(
                       border: Border(
-                        bottom: BorderSide(color: ac(context).divider, width: 0.5),
+                        bottom: BorderSide(
+                          color: ac(context).divider,
+                          width: 0.5,
+                        ),
                       ),
                     ),
                     child: Row(
                       children: [
-                        Text(
-                          _localeModeLabel(context, mode),
-                          style: TextStyle(
-                            color: mode == appState.localeMode
-                                ? const Color(0xFF4ECDC4)
-                                : ac(context).primaryText,
-                            fontSize: 15,
+                        Expanded(
+                          child: Text(
+                            _localeModeLabel(context, mode),
+                            style: TextStyle(
+                              color: mode == appState.localeMode
+                                  ? const Color(0xFF4ECDC4)
+                                  : ac(context).primaryText,
+                              fontSize: 15,
+                            ),
                           ),
                         ),
-                        const Spacer(),
                         if (mode == appState.localeMode)
                           const Icon(
                             Icons.check,
@@ -502,13 +510,15 @@ class _GlobalSettingsPageState extends State<GlobalSettingsPage> {
   void _showThemeModePicker(BuildContext context, AppState appState) {
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: ac(context).card,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
       builder: (_) {
         final options = [kThemeModeSystem, kThemeModeLight, kThemeModeDark];
-        return Padding(
+        return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 36),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -537,21 +547,25 @@ class _GlobalSettingsPageState extends State<GlobalSettingsPage> {
                     ),
                     decoration: BoxDecoration(
                       border: Border(
-                        bottom: BorderSide(color: ac(context).divider, width: 0.5),
+                        bottom: BorderSide(
+                          color: ac(context).divider,
+                          width: 0.5,
+                        ),
                       ),
                     ),
                     child: Row(
                       children: [
-                        Text(
-                          _themeModeLabel(context, mode),
-                          style: TextStyle(
-                            color: mode == appState.themeMode
-                                ? const Color(0xFF4ECDC4)
-                                : ac(context).primaryText,
-                            fontSize: 15,
+                        Expanded(
+                          child: Text(
+                            _themeModeLabel(context, mode),
+                            style: TextStyle(
+                              color: mode == appState.themeMode
+                                  ? const Color(0xFF4ECDC4)
+                                  : ac(context).primaryText,
+                              fontSize: 15,
+                            ),
                           ),
                         ),
-                        const Spacer(),
                         if (mode == appState.themeMode)
                           const Icon(
                             Icons.check,
@@ -573,99 +587,72 @@ class _GlobalSettingsPageState extends State<GlobalSettingsPage> {
   @override
   Widget build(BuildContext context) {
     final appState = AppStateScope.of(context);
+    final reminderEnabled = appState.courseReminderMinutes > 0;
     return SubPageScaffold(
       title: context.l10n.globalSettingsTitle,
       children: [
         // ── 第一组：主题、语言、日期显示格式 ──
         settingCard(context, [
-          _WideSettingRow(
+          SettingRow(
             label: context.l10n.darkMode,
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  _themeModeLabel(context, appState.themeMode),
-                  style: TextStyle(color: ac(context).hint, fontSize: 13),
-                ),
-                const SizedBox(width: 4),
-                Icon(Icons.chevron_right, color: ac(context).hint, size: 18),
-              ],
-            ),
+            icon: Icons.contrast_rounded,
+            value: _themeModeLabel(context, appState.themeMode),
             onTap: () => _showThemeModePicker(context, appState),
           ),
-          _WideSettingRow(
+          SettingRow(
             label: context.l10n.languageSettingLabel,
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  _localeModeLabel(context, appState.localeMode),
-                  style: TextStyle(color: ac(context).hint, fontSize: 13),
-                ),
-                const SizedBox(width: 4),
-                Icon(Icons.chevron_right, color: ac(context).hint, size: 18),
-              ],
-            ),
+            icon: Icons.translate_rounded,
+            value: _localeModeLabel(context, appState.localeMode),
             onTap: () => _showLanguagePicker(context, appState),
           ),
-          _WideSettingRow(
+          SettingRow(
             label: context.l10n.dateFormatSettingLabel,
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  _datePatternLabel(context, appState.dateFormatPattern),
-                  style: TextStyle(color: ac(context).hint, fontSize: 13),
-                ),
-                const SizedBox(width: 4),
-                Icon(Icons.chevron_right, color: ac(context).hint, size: 18),
-              ],
-            ),
+            icon: Icons.calendar_today_outlined,
+            value: _datePatternLabel(context, appState.dateFormatPattern),
+            showDivider: false,
             onTap: () => _showDateFormatPicker(context, appState),
           ),
         ]),
 
-        const SizedBox(height: 28),
+        const SizedBox(height: 18),
 
         settingCard(context, [
-          _WideSettingRow(
-            label: context.l10n.courseReminder,
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  _courseReminderLabel(appState.courseReminderMinutes),
-                  style: TextStyle(color: ac(context).hint, fontSize: 13),
-                ),
-                const SizedBox(width: 4),
-                Icon(Icons.chevron_right, color: ac(context).hint, size: 18),
-              ],
-            ),
-            onTap: () => _showCourseReminderPicker(context, appState),
-          ),
-          _WideSettingRow(
-            label: context.l10n.widgetSync,
-            showDivider: false,
-            trailing: Transform.scale(
-              scale: 0.92,
-              child: Switch(
-                value: _widgetSync,
-                onChanged: (v) => _showWip(context),
-                activeThumbColor: const Color(0xFF4ECDC4),
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          MergeSemantics(
+            child: SettingRow(
+              icon: Icons.notifications_none_rounded,
+              label: context.l10n.courseReminder,
+              onTap: () => _toggleReminder(appState, !reminderEnabled),
+              trailing: _settingSwitch(
+                reminderEnabled,
+                (value) => _toggleReminder(appState, value),
               ),
             ),
           ),
+          if (reminderEnabled) ...[
+            if (_access != null) _permissionNotice(_access!),
+            _courseReminderDropdown(context, appState),
+          ],
+          SettingRow(
+            icon: Icons.widgets_outlined,
+            label: context.l10n.widgetSync,
+            showDivider: false,
+            trailing: _settingSwitch(_widgetSync, (_) => _showWip(context)),
+          ),
         ]),
 
-        const SizedBox(height: 28),
+        const SizedBox(height: 18),
 
         // ── 第三组：使用帮助 ──
         settingCard(context, [
-          _WideSettingRow(
+          SettingRow(
+            icon: Icons.help_outline_rounded,
             label: context.l10n.helpUsage,
             showDivider: false,
-            trailing: Icon(Icons.open_in_new, color: ac(context).hint, size: 16),
+            trailing: Icon(
+              Icons.open_in_new,
+              color: ac(context).hint,
+              size: 16,
+            ),
             onTap: () async {
               final uri = Uri.parse(
                 'https://blog.lucas04.top/docs/stayup-schedule/usage-guide/',
@@ -676,65 +663,6 @@ class _GlobalSettingsPageState extends State<GlobalSettingsPage> {
             },
           ),
         ]),
-      ],
-    );
-  }
-}
-
-/// 固定高度的 SettingRow，保证各项视觉高度一致
-class _WideSettingRow extends StatelessWidget {
-  final String label;
-  final Widget? trailing;
-  final VoidCallback? onTap;
-  final bool showDivider;
-
-  const _WideSettingRow({
-    required this.label,
-    this.trailing,
-    this.onTap,
-    this.showDivider = true,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = ac(context);
-    final content = SizedBox(
-      height: 56,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Row(
-          children: [
-            Text(
-              label,
-              style: TextStyle(color: colors.primaryText, fontSize: 15),
-            ),
-            const Spacer(),
-            onTap != null
-                ? IgnorePointer(
-                    child:
-                        trailing ??
-                        Icon(Icons.chevron_right, color: colors.hint, size: 18),
-                  )
-                : (trailing ??
-                      Icon(Icons.chevron_right, color: colors.hint, size: 18)),
-          ],
-        ),
-      ),
-    );
-
-    return Column(
-      children: [
-        GestureDetector(
-          onTap: onTap,
-          behavior: HitTestBehavior.opaque,
-          child: content,
-        ),
-        if (showDivider)
-          Container(
-            height: 0.5,
-            color: colors.divider,
-            margin: const EdgeInsets.symmetric(horizontal: 16),
-          ),
       ],
     );
   }

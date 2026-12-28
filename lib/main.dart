@@ -22,7 +22,7 @@ class WakeUpApp extends StatefulWidget {
   State<WakeUpApp> createState() => _WakeUpAppState();
 }
 
-class _WakeUpAppState extends State<WakeUpApp> {
+class _WakeUpAppState extends State<WakeUpApp> with WidgetsBindingObserver {
   AppState? _appState;
   String _themeMode = kThemeModeSystem;
   bool _bootstrapping = true;
@@ -30,6 +30,7 @@ class _WakeUpAppState extends State<WakeUpApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _bootstrap();
   }
 
@@ -45,6 +46,9 @@ class _WakeUpAppState extends State<WakeUpApp> {
 
   Future<void> _loadState() async {
     final state = await AppState.loadFromPrefs();
+    if (state.courseReminderMinutes > 0) {
+      await LocalNotificationService.instance.requestInitialAccess();
+    }
     if (mounted) {
       state.addListener(_onStateChanged);
       setState(() {
@@ -73,7 +77,18 @@ class _WakeUpAppState extends State<WakeUpApp> {
   }
 
   @override
+  void didChangeLocales(List<Locale>? locales) {
+    final state = _appState;
+    if (state != null && state.appLocale == null) {
+      unawaited(
+        LocalNotificationService.instance.syncCourseReminderSchedules(state),
+      );
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _appState?.removeListener(_onStateChanged);
     _appState?.dispose();
     super.dispose();
@@ -88,6 +103,7 @@ class _WakeUpAppState extends State<WakeUpApp> {
         debugShowCheckedModeBanner: false,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
+        localeListResolutionCallback: resolveAppLocale,
         home: Scaffold(
           backgroundColor: const Color(0xFF1C1C1E),
           body: Center(
@@ -369,6 +385,7 @@ class _AppWithThemeState extends State<_AppWithTheme> {
         GlobalCupertinoLocalizations.delegate,
       ],
       supportedLocales: AppLocalizations.supportedLocales,
+      localeListResolutionCallback: resolveAppLocale,
       theme: _buildTheme(
         colorScheme: lightScheme,
         isDark: false,

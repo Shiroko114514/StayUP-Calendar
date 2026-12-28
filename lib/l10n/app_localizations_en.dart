@@ -87,6 +87,48 @@ class AppLocalizationsEn extends AppLocalizations {
   String get courseReminder => 'Course Reminder';
 
   @override
+  String get courseReminderChannelDescription =>
+      'Get notified before class starts.';
+
+  @override
+  String courseReminderLeadTime(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes minutes',
+      one: '1 minute',
+    );
+    return 'Remind me $_temp0 before class';
+  }
+
+  @override
+  String get reminderNotificationsOff =>
+      'Notifications are off. Only in-app reminders are available. Allow notifications in system settings.';
+
+  @override
+  String get reminderChannelOff =>
+      'Course notifications are off. Enable the Course Reminders channel in settings.';
+
+  @override
+  String get reminderBannersOff =>
+      'Banners are off. Reminders may only appear in the notification center.';
+
+  @override
+  String get reminderInexact =>
+      'Reminders may be delayed without exact alarm permission.';
+
+  @override
+  String get reminderUnavailable =>
+      'System notifications are unavailable. Only in-app reminders are available.';
+
+  @override
+  String get reminderOpenSettings => 'Open settings';
+
+  @override
+  String get reminderSettingsError =>
+      'Unable to open settings. Check notification permissions manually.';
+
+  @override
   String get widgetSync => 'Widget Sync';
 
   @override
@@ -133,13 +175,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get languageFollowSystem => 'Follow System';
-
-  @override
-  String get languageChangedRestartTitle => 'Language changed';
-
-  @override
-  String get languageChangedRestartMessage =>
-      'The app will close to apply the new language. Please reopen it.';
 
   @override
   String get languageForceChineseSimplified => '中文（简体）';
@@ -264,7 +299,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String schoolImportParseDoneMessage(int count) {
-    return 'Parsed $count courses. Create a new schedule and import?';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count courses',
+      one: '1 course',
+    );
+    return 'Found $_temp0. Import into a new schedule?';
   }
 
   @override
@@ -272,7 +313,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String schoolImportSuccess(int count) {
-    return 'Created a new schedule and imported $count courses';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count courses',
+      one: '1 course',
+    );
+    return 'Created a new schedule and imported $_temp0';
   }
 
   @override
@@ -425,7 +472,13 @@ class AppLocalizationsEn extends AppLocalizations {
     Object location,
     Object courseName,
   ) {
-    return 'In $minutes minutes, you have $courseName at $location';
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes minutes',
+      one: '1 minute',
+    );
+    return 'In $_temp0, you have $courseName at $location';
   }
 
   @override
@@ -489,7 +542,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String classTimeOrderConflicts(int count) {
-    return '$count conflict(s) found';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count conflicts',
+      one: '1 conflict',
+    );
+    return '$_temp0 found';
   }
 
   @override
@@ -519,7 +578,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get classTimeSectionListHint =>
-      'Adjust start times; extra sections don\'t affect the display.\nTo change the number of visible sections, go to Schedule Settings › Sections per Day.';
+      'Adjust start times here. Extra sections stay hidden.\nTo change how many sections appear, go to Schedule Settings › Schedule Data › Sections per day.';
 
   @override
   String get classTimeReset => 'Reset to default times';
@@ -673,10 +732,58 @@ class AppLocalizationsEn extends AppLocalizations {
   String get scheduleSettingsDataTitle => 'Schedule Data';
 
   @override
+  String get appearanceTheme => 'Accent color';
+
+  @override
+  String get appearanceBackground => 'Schedule background';
+
+  @override
+  String get appearanceChoose => 'Choose from gallery';
+
+  @override
+  String get appearanceReplace => 'Change photo';
+
+  @override
+  String get appearanceRemove => 'Remove background';
+
+  @override
+  String get appearanceOpacity => 'Photo opacity';
+
+  @override
+  String get appearanceDefault => 'App default';
+
+  @override
+  String get appearanceBlue => 'Blue';
+
+  @override
+  String get appearancePurple => 'Purple';
+
+  @override
+  String get appearancePink => 'Pink';
+
+  @override
+  String get appearanceOrange => 'Orange';
+
+  @override
+  String get appearanceGreen => 'Green';
+
+  @override
+  String get appearancePickError =>
+      'Unable to open the photo. Check photo access or try another image.';
+
+  @override
+  String get appearanceSaveError =>
+      'Could not save the background. Check available storage.';
+
+  @override
+  String get appearanceMissing =>
+      'Background unavailable. Choose another photo.';
+
+  @override
   String get scheduleSettingsAppearanceTitle => 'Schedule Appearance';
 
   @override
-  String get scheduleSettingsAdjustToolTitle => 'Adjust Tool';
+  String get scheduleSettingsAdjustToolTitle => 'Reschedule Classes';
 
   @override
   String get scheduleSettingsScheduleNameLabel => 'Schedule Name';
@@ -699,30 +806,51 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get scheduleSettingsAdjustDescription =>
-      'Move courses from one date to another for schedule adjustment. Please use carefully.';
+      'Move all classes on one date to another date in the same schedule. Class periods and other occurrences stay the same.';
 
   @override
   String get scheduleSettingsScheduleToAdjustLabel => 'Schedule to adjust';
 
   @override
-  String get scheduleSettingsMoveFrom => 'Move';
+  String get scheduleSettingsMoveFrom => 'From';
 
   @override
-  String get scheduleSettingsMoveCoursesSuffix => 'courses';
+  String get scheduleSettingsMoveTo => 'To';
 
   @override
-  String get scheduleSettingsMoveTo => 'to';
+  String get scheduleSettingsAdjustPreview => 'Classes to move';
+
+  @override
+  String get scheduleSettingsAdjustEmpty =>
+      'No classes on the original date. Choose another date.';
+
+  @override
+  String get scheduleSettingsAdjustSameDay => 'Choose two different dates.';
+
+  @override
+  String get scheduleSettingsAdjustConflict =>
+      'These classes overlap with the ones you’re moving. Choose another destination date.';
+
+  @override
+  String get scheduleSettingsAdjustChanged =>
+      'The schedule changed. Please review the classes again.';
 
   @override
   String get scheduleSettingsAdjustWarning =>
-      'This action cannot be undone. Please confirm the selected dates before continuing.';
+      'Move these classes? This action cannot be undone.';
 
   @override
   String get scheduleSettingsDeleteCoursesTitle => 'Delete Courses';
 
   @override
   String scheduleSettingsDeleteSelectedMessage(int count) {
-    return 'Delete $count selected courses?';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count selected courses',
+      one: 'the selected course',
+    );
+    return 'Delete $_temp0?';
   }
 
   @override
@@ -730,7 +858,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String scheduleSettingsClearAllMessage(int count) {
-    return 'Delete all $count courses in this schedule? This cannot be undone.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'all $count courses',
+      one: 'the only course',
+    );
+    return 'Delete $_temp0 in this schedule? This cannot be undone.';
   }
 
   @override
@@ -746,7 +880,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String scheduleSettingsCoursesCount(int count) {
-    return '$count courses';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count courses',
+      one: '1 course',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -787,7 +927,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String scheduleSettingsDeleteSelectedSuccess(int count) {
-    return 'Deleted $count courses';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count courses',
+      one: '1 course',
+    );
+    return 'Deleted $_temp0';
   }
 
   @override

@@ -30,6 +30,22 @@
   "themeModeLight": "亮色",
   "themeModeDark": "深色",
   "courseReminder": "课程提醒",
+  "courseReminderChannelDescription": "在上课前发送提醒。",
+  "courseReminderLeadTime": "提前{minutes}分钟提醒",
+  "@courseReminderLeadTime": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "reminderNotificationsOff": "系统通知已关闭，目前仅在应用内提醒。请在系统设置中允许通知。",
+  "reminderChannelOff": "课程提醒通知已关闭，请在系统设置中开启。",
+  "reminderBannersOff": "通知横幅已关闭，提醒可能只显示在通知中心。",
+  "reminderInexact": "未允许精确闹钟，课程提醒可能延迟。",
+  "reminderUnavailable": "系统通知不可用，目前仅在应用内提醒。",
+  "reminderOpenSettings": "前往设置",
+  "reminderSettingsError": "无法打开系统设置，请手动检查通知权限。",
   "widgetSync": "桌面小组件同步",
   "setBackgroundFormat": "设置背景格式",
   "materialDynamicColor": "Material 动态取色",
@@ -45,8 +61,6 @@
   "dateFormatCustomDialogEmpty": "请输入日期格式",
   "dateFormatCustomDialogInvalid": "日期格式无效，请检查后重试",
   "languageFollowSystem": "跟随系统",
-  "languageChangedRestartTitle": "语言已切换",
-  "languageChangedRestartMessage": "应用将自动退出以应用新语言，请重新打开。",
   "languageForceChineseSimplified": "中文（简体）",
   "languageForceChineseTraditional": "中文（繁體）",
   "languageForceEnglish": "English",
@@ -139,7 +153,7 @@
   },
   "schoolImportSeasonSpringShort": "春",
   "schoolImportSeasonFallShort": "秋",
-  "schoolImportScheduleNameByTerm": "{year} {season}",
+  "schoolImportScheduleNameByTerm": "{year}{season}",
   "@schoolImportScheduleNameByTerm": {
     "placeholders": {
       "year": {
@@ -274,7 +288,7 @@
       }
     }
   },
-  "classTimeSectionListHint": "调整时间，多余的节数不用管\n如果想修改课表显示的节数，请去「课表设置」中的「每天节次数」",
+  "classTimeSectionListHint": "在这里调整上课时间，多余的节次不会显示。\n如需修改显示的节数，请前往「课表设置 › 课表数据 › 一天课程节数」。",
   "classTimeReset": "重置为默认时间",
   "classTimeEditNameTitle": "编辑名称",
   "classTimeDurationPickerTitle": "每节课时长（分钟）",
@@ -383,6 +397,21 @@
   "courseEditorAutoPickNoConflict": "自动选色（不与已有课程冲突）",
   "scheduleSettingsTitle": "课表设置",
   "scheduleSettingsDataTitle": "课表数据",
+  "appearanceTheme": "主题色",
+  "appearanceBackground": "课表背景",
+  "appearanceChoose": "从相册选择",
+  "appearanceReplace": "更换图片",
+  "appearanceRemove": "移除背景",
+  "appearanceOpacity": "图片不透明度",
+  "appearanceDefault": "跟随应用",
+  "appearanceBlue": "蓝色",
+  "appearancePurple": "紫色",
+  "appearancePink": "粉色",
+  "appearanceOrange": "橙色",
+  "appearanceGreen": "绿色",
+  "appearancePickError": "无法读取图片，请检查相册权限或换一张图片。",
+  "appearanceSaveError": "无法保存背景，请检查可用存储空间。",
+  "appearanceMissing": "背景图片已不可用，请重新选择。",
   "scheduleSettingsAppearanceTitle": "课表外观",
   "scheduleSettingsAdjustToolTitle": "调课工具",
   "scheduleSettingsScheduleNameLabel": "课表名称",
@@ -403,12 +432,16 @@
       "toDate": {}
     }
   },
-  "scheduleSettingsAdjustDescription": "本功能用于节假日调休等场景，可以将某天的课程移动到另一天，请谨慎操作",
+  "scheduleSettingsAdjustDescription": "将当天的所有课程移到同一课表的另一天。节次不变，其他日期的课程不受影响。",
   "scheduleSettingsScheduleToAdjustLabel": "要调整的课表",
-  "scheduleSettingsMoveFrom": "将",
-  "scheduleSettingsMoveCoursesSuffix": "的课程",
-  "scheduleSettingsMoveTo": "移动到",
-  "scheduleSettingsAdjustWarning": "点击「确定」后操作不可撤销，请确认日期选择无误后再执行。",
+  "scheduleSettingsMoveFrom": "原日期",
+  "scheduleSettingsMoveTo": "调至",
+  "scheduleSettingsAdjustPreview": "待移动的课程",
+  "scheduleSettingsAdjustEmpty": "原日期没有课程，请选择其他日期。",
+  "scheduleSettingsAdjustSameDay": "请选择不同的日期。",
+  "scheduleSettingsAdjustConflict": "以下课程与调入课程的节次冲突，请更换目标日期。",
+  "scheduleSettingsAdjustChanged": "课表已更新，请重新核对课程。",
+  "scheduleSettingsAdjustWarning": "确定要移动这些课程吗？此操作无法撤销。",
   "scheduleSettingsDeleteCoursesTitle": "删除课程",
   "scheduleSettingsDeleteSelectedMessage": "确定删除已选的 {count} 门课程？",
   "@scheduleSettingsDeleteSelectedMessage": {

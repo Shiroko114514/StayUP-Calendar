@@ -57,11 +57,13 @@ class _AboutPageState extends State<AboutPage> {
               const SizedBox(height: 16),
               Text(
                 context.l10n.appName,
+                textAlign: TextAlign.center,
                 style: TextStyle(color: ac(context).primaryText, fontSize: 20, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 4),
               Text(
                 context.l10n.appVersionLabel(version),
+                textAlign: TextAlign.center,
                 style: TextStyle(color: ac(context).hint, fontSize: 13),
               ),
             ],
@@ -75,26 +77,25 @@ class _AboutPageState extends State<AboutPage> {
           ),
           SettingRow(
             label: context.l10n.developer,
-            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            trailing: Wrap(spacing: 12, runSpacing: 6, children: [
               GestureDetector(
                 onTap: () async {
                   final uri = Uri.parse('https://github.com/Shiroko114514');
                   if (await canLaunchUrl(uri)) await launchUrl(uri, mode: LaunchMode.externalApplication);
                 },
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text('Shiroko114514', style: TextStyle(color: ac(context).hint, fontSize: 14)),
+                  Flexible(child: Text('Shiroko114514', style: TextStyle(color: ac(context).hint, fontSize: 14))),
                   SizedBox(width: 3),
                   Icon(Icons.open_in_new, color: ac(context).hint, size: 13),
                 ]),
               ),
-              Text('  /  ', style: TextStyle(color: ac(context).hint, fontSize: 14)),
               GestureDetector(
                 onTap: () async {
                   final uri = Uri.parse('https://github.com/Lucas04-nhr');
                   if (await canLaunchUrl(uri)) await launchUrl(uri, mode: LaunchMode.externalApplication);
                 },
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text('Lucas', style: TextStyle(color: ac(context).hint, fontSize: 14)),
+                  Flexible(child: Text('Lucas', style: TextStyle(color: ac(context).hint, fontSize: 14))),
                   SizedBox(width: 3),
                   Icon(Icons.open_in_new, color: ac(context).hint, size: 13),
                 ]),
@@ -104,7 +105,7 @@ class _AboutPageState extends State<AboutPage> {
           ),
           SettingRow(
             label: context.l10n.openSourceLicense,
-            trailing: Text('GPLv3 License', style: TextStyle(color: ac(context).hint, fontSize: 14)),
+            trailing: Text('GPLv3', style: TextStyle(color: ac(context).hint, fontSize: 14)),
             showDivider: true,
           ),
           SettingRow(
@@ -114,13 +115,19 @@ class _AboutPageState extends State<AboutPage> {
           ),
         ]),
         const SizedBox(height: 16),
-        Center(
-          child: Text(
-            context.l10n.aboutFooter,
-            textAlign: TextAlign.center,
-            style: TextStyle(color: ac(context).hint, fontSize: 12, height: 1.8),
+        for (final line in context.l10n.aboutFooter.split('\n'))
+          Wrap(
+            alignment: WrapAlignment.center,
+            children: [
+              // 窄屏时优先在中文逗号后换行，避免最后几个字单独成行。
+              for (final phrase in line.trim().split(RegExp(r'(?<=，)')))
+                Text(
+                  phrase,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: ac(context).hint, fontSize: 12, height: 1.8),
+                ),
+            ],
           ),
-        ),
           ],
         );
       },

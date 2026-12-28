@@ -249,6 +249,60 @@ abstract class AppLocalizations {
   /// **'课程提醒'**
   String get courseReminder;
 
+  /// No description provided for @courseReminderChannelDescription.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'在上课前发送提醒。'**
+  String get courseReminderChannelDescription;
+
+  /// No description provided for @courseReminderLeadTime.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'提前{minutes}分钟提醒'**
+  String courseReminderLeadTime(int minutes);
+
+  /// No description provided for @reminderNotificationsOff.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'系统通知已关闭，目前仅在应用内提醒。请在系统设置中允许通知。'**
+  String get reminderNotificationsOff;
+
+  /// No description provided for @reminderChannelOff.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'课程提醒通知已关闭，请在系统设置中开启。'**
+  String get reminderChannelOff;
+
+  /// No description provided for @reminderBannersOff.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'通知横幅已关闭，提醒可能只显示在通知中心。'**
+  String get reminderBannersOff;
+
+  /// No description provided for @reminderInexact.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'未允许精确闹钟，课程提醒可能延迟。'**
+  String get reminderInexact;
+
+  /// No description provided for @reminderUnavailable.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'系统通知不可用，目前仅在应用内提醒。'**
+  String get reminderUnavailable;
+
+  /// No description provided for @reminderOpenSettings.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'前往设置'**
+  String get reminderOpenSettings;
+
+  /// No description provided for @reminderSettingsError.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'无法打开系统设置，请手动检查通知权限。'**
+  String get reminderSettingsError;
+
   /// No description provided for @widgetSync.
   ///
   /// In zh_Hans, this message translates to:
@@ -338,18 +392,6 @@ abstract class AppLocalizations {
   /// In zh_Hans, this message translates to:
   /// **'跟随系统'**
   String get languageFollowSystem;
-
-  /// No description provided for @languageChangedRestartTitle.
-  ///
-  /// In zh_Hans, this message translates to:
-  /// **'语言已切换'**
-  String get languageChangedRestartTitle;
-
-  /// No description provided for @languageChangedRestartMessage.
-  ///
-  /// In zh_Hans, this message translates to:
-  /// **'应用将自动退出以应用新语言，请重新打开。'**
-  String get languageChangedRestartMessage;
 
   /// No description provided for @languageForceChineseSimplified.
   ///
@@ -666,7 +708,7 @@ abstract class AppLocalizations {
   /// No description provided for @schoolImportScheduleNameByTerm.
   ///
   /// In zh_Hans, this message translates to:
-  /// **'{year} {season}'**
+  /// **'{year}{season}'**
   String schoolImportScheduleNameByTerm(int year, Object season);
 
   /// No description provided for @hustNoticeText.
@@ -1012,7 +1054,7 @@ abstract class AppLocalizations {
   /// No description provided for @classTimeSectionListHint.
   ///
   /// In zh_Hans, this message translates to:
-  /// **'调整时间，多余的节数不用管\n如果想修改课表显示的节数，请去「课表设置」中的「每天节次数」'**
+  /// **'在这里调整上课时间，多余的节次不会显示。\n如需修改显示的节数，请前往「课表设置 › 课表数据 › 一天课程节数」。'**
   String get classTimeSectionListHint;
 
   /// No description provided for @classTimeReset.
@@ -1285,6 +1327,96 @@ abstract class AppLocalizations {
   /// **'课表数据'**
   String get scheduleSettingsDataTitle;
 
+  /// No description provided for @appearanceTheme.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'主题色'**
+  String get appearanceTheme;
+
+  /// No description provided for @appearanceBackground.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'课表背景'**
+  String get appearanceBackground;
+
+  /// No description provided for @appearanceChoose.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'从相册选择'**
+  String get appearanceChoose;
+
+  /// No description provided for @appearanceReplace.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'更换图片'**
+  String get appearanceReplace;
+
+  /// No description provided for @appearanceRemove.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'移除背景'**
+  String get appearanceRemove;
+
+  /// No description provided for @appearanceOpacity.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'图片不透明度'**
+  String get appearanceOpacity;
+
+  /// No description provided for @appearanceDefault.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'跟随应用'**
+  String get appearanceDefault;
+
+  /// No description provided for @appearanceBlue.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'蓝色'**
+  String get appearanceBlue;
+
+  /// No description provided for @appearancePurple.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'紫色'**
+  String get appearancePurple;
+
+  /// No description provided for @appearancePink.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'粉色'**
+  String get appearancePink;
+
+  /// No description provided for @appearanceOrange.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'橙色'**
+  String get appearanceOrange;
+
+  /// No description provided for @appearanceGreen.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'绿色'**
+  String get appearanceGreen;
+
+  /// No description provided for @appearancePickError.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'无法读取图片，请检查相册权限或换一张图片。'**
+  String get appearancePickError;
+
+  /// No description provided for @appearanceSaveError.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'无法保存背景，请检查可用存储空间。'**
+  String get appearanceSaveError;
+
+  /// No description provided for @appearanceMissing.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'背景图片已不可用，请重新选择。'**
+  String get appearanceMissing;
+
   /// No description provided for @scheduleSettingsAppearanceTitle.
   ///
   /// In zh_Hans, this message translates to:
@@ -1330,7 +1462,7 @@ abstract class AppLocalizations {
   /// No description provided for @scheduleSettingsAdjustDescription.
   ///
   /// In zh_Hans, this message translates to:
-  /// **'本功能用于节假日调休等场景，可以将某天的课程移动到另一天，请谨慎操作'**
+  /// **'将当天的所有课程移到同一课表的另一天。节次不变，其他日期的课程不受影响。'**
   String get scheduleSettingsAdjustDescription;
 
   /// No description provided for @scheduleSettingsScheduleToAdjustLabel.
@@ -1342,25 +1474,49 @@ abstract class AppLocalizations {
   /// No description provided for @scheduleSettingsMoveFrom.
   ///
   /// In zh_Hans, this message translates to:
-  /// **'将'**
+  /// **'原日期'**
   String get scheduleSettingsMoveFrom;
-
-  /// No description provided for @scheduleSettingsMoveCoursesSuffix.
-  ///
-  /// In zh_Hans, this message translates to:
-  /// **'的课程'**
-  String get scheduleSettingsMoveCoursesSuffix;
 
   /// No description provided for @scheduleSettingsMoveTo.
   ///
   /// In zh_Hans, this message translates to:
-  /// **'移动到'**
+  /// **'调至'**
   String get scheduleSettingsMoveTo;
+
+  /// No description provided for @scheduleSettingsAdjustPreview.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'待移动的课程'**
+  String get scheduleSettingsAdjustPreview;
+
+  /// No description provided for @scheduleSettingsAdjustEmpty.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'原日期没有课程，请选择其他日期。'**
+  String get scheduleSettingsAdjustEmpty;
+
+  /// No description provided for @scheduleSettingsAdjustSameDay.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'请选择不同的日期。'**
+  String get scheduleSettingsAdjustSameDay;
+
+  /// No description provided for @scheduleSettingsAdjustConflict.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'以下课程与调入课程的节次冲突，请更换目标日期。'**
+  String get scheduleSettingsAdjustConflict;
+
+  /// No description provided for @scheduleSettingsAdjustChanged.
+  ///
+  /// In zh_Hans, this message translates to:
+  /// **'课表已更新，请重新核对课程。'**
+  String get scheduleSettingsAdjustChanged;
 
   /// No description provided for @scheduleSettingsAdjustWarning.
   ///
   /// In zh_Hans, this message translates to:
-  /// **'点击「确定」后操作不可撤销，请确认日期选择无误后再执行。'**
+  /// **'确定要移动这些课程吗？此操作无法撤销。'**
   String get scheduleSettingsAdjustWarning;
 
   /// No description provided for @scheduleSettingsDeleteCoursesTitle.

@@ -4,13 +4,26 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../l10n/app_localizations.dart';
 import 'course_reminder.dart';
+import 'l10n.dart';
 import 'models.dart';
+
+enum ReminderAccess {
+  ready,
+  notificationsOff,
+  channelOff,
+  bannersOff,
+  inexact,
+  unavailable;
+
+  bool get canNotify => this == ready || this == inexact || this == bannersOff;
+}
 
 class LocalNotificationService {
   LocalNotificationService._();
@@ -21,9 +34,6 @@ class LocalNotificationService {
       FlutterLocalNotificationsPlugin();
 
   static const String _channelId = 'course_reminder_channel';
-  static const String _channelName = 'Course Reminders';
-  static const String _channelDescription =
-      'Reminder notifications before class';
   // iOS keeps at most 64 pending notifications; leave headroom.
   static const int _applePendingLimit = 60;
   static const int _androidPendingLimit = 500;
@@ -39,29 +49,30 @@ class LocalNotificationService {
   bool _initialized = false;
   final Map<int, String> _scheduledFingerprints = {};
 
-  static const NotificationDetails _notificationDetails = NotificationDetails(
-    android: AndroidNotificationDetails(
-      _channelId,
-      _channelName,
-      channelDescription: _channelDescription,
-      importance: Importance.max,
-      priority: Priority.high,
-    ),
-    iOS: DarwinNotificationDetails(
-      presentAlert: true,
-      presentBadge: true,
-      presentBanner: true,
-      presentList: true,
-      presentSound: true,
-    ),
-    macOS: DarwinNotificationDetails(
-      presentAlert: true,
-      presentBadge: true,
-      presentBanner: true,
-      presentList: true,
-      presentSound: true,
-    ),
-  );
+  static NotificationDetails _notificationDetails(AppLocalizations l10n) =>
+      NotificationDetails(
+        android: AndroidNotificationDetails(
+          _channelId,
+          l10n.courseReminder,
+          channelDescription: l10n.courseReminderChannelDescription,
+          importance: Importance.high,
+          priority: Priority.high,
+        ),
+        iOS: const DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: true,
+          presentBanner: true,
+          presentList: true,
+          presentSound: true,
+        ),
+        macOS: const DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: true,
+          presentBanner: true,
+          presentList: true,
+          presentSound: true,
+        ),
+      );
 
   Future<void> initialize() async {
     if (_initialized) {
@@ -75,13 +86,11 @@ class LocalNotificationService {
     }
     await _configureLocalTimeZone();
 
-    const androidSettings = AndroidInitializationSettings(
-      '@mipmap/ic_launcher',
-    );
+    const androidSettings = AndroidInitializationSettings('ic_course_reminder');
     const darwinSettings = DarwinInitializationSettings(
-      requestAlertPermission: true,
-      requestBadgePermission: true,
-      requestSoundPermission: true,
+      requestAlertPermission: false,
+      requestBadgePermission: false,
+      requestSoundPermission: false,
       defaultPresentAlert: true,
       defaultPresentBadge: true,
       defaultPresentBanner: true,
@@ -95,8 +104,9 @@ class LocalNotificationService {
     );
 
     try {
+      // Darwin returns false when permission requests are deferred.
       await _plugin.initialize(settings: initializationSettings);
-      await _requestPermissions();
+      _pluginAvailable = true;
       _initialized = true;
     } catch (e) {
       _pluginAvailable = false;
@@ -116,47 +126,120 @@ class LocalNotificationService {
     }
   }
 
-  Future<void> _requestPermissions() async {
-    // Android
-    final androidPlugin = _plugin
-        .resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin
-        >();
-    if (androidPlugin != null) {
-      await androidPlugin.requestNotificationsPermission();
-      // Exact alarms are optional; use inexact alarms when not granted.
-      try {
-        await androidPlugin.requestExactAlarmsPermission();
-      } catch (e) {
-        debugPrint('Exact alarm permission unavailable: $e');
+  AndroidFlutterLocalNotificationsPlugin? get _android => _plugin
+      .resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin
+      >();
+
+  // The default schedule has reminders enabled. Ask once, never on every sync.
+  static const _requestedKey = 'course_reminder_permission_requested';
+
+  Future<void> requestInitialAccess() async {
+    if (!_pluginAvailable) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(_requestedKey) != true) {
+        await reminderAccess(request: true);
       }
+    } catch (e) {
+      debugPrint('Could not read initial reminder permission preference: $e');
     }
+  }
 
-    // iOS
-    final iosPlugin = _plugin
-        .resolvePlatformSpecificImplementation<
-          IOSFlutterLocalNotificationsPlugin
-        >();
-    if (iosPlugin != null) {
-      final granted = await iosPlugin.requestPermissions(
-        alert: true,
-        badge: true,
-        sound: true,
-      );
-      debugPrint('iOS notification permissions granted: $granted');
+  Future<bool> _canScheduleExactly(
+    AndroidFlutterLocalNotificationsPlugin android,
+  ) async {
+    try {
+      return await android.canScheduleExactNotifications() == true;
+    } on PlatformException {
+      return false;
     }
+  }
 
-    // macOS
-    final macosPlugin = _plugin
-        .resolvePlatformSpecificImplementation<
-          MacOSFlutterLocalNotificationsPlugin
-        >();
-    if (macosPlugin != null) {
-      await macosPlugin.requestPermissions(
-        alert: true,
-        badge: true,
-        sound: true,
+  Future<ReminderAccess> reminderAccess({bool request = false}) async {
+    if (!_initialized || !_pluginAvailable) return ReminderAccess.unavailable;
+    try {
+      if (request) {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool(_requestedKey, true);
+      }
+      final android = _android;
+      if (android != null) {
+        if (await android.areNotificationsEnabled() != true) {
+          if (!request) return ReminderAccess.notificationsOff;
+          await android.requestNotificationsPermission();
+          if (await android.areNotificationsEnabled() != true) {
+            return ReminderAccess.notificationsOff;
+          }
+        }
+        final channels = await android.getNotificationChannels();
+        final channel = channels?.where((c) => c.id == _channelId).firstOrNull;
+        if (channel?.importance == Importance.none) {
+          return ReminderAccess.channelOff;
+        }
+        if (channel != null &&
+            channel.importance.value < Importance.high.value) {
+          return ReminderAccess.bannersOff;
+        }
+        return await _canScheduleExactly(android)
+            ? ReminderAccess.ready
+            : ReminderAccess.inexact;
+      }
+
+      final ios = _plugin
+          .resolvePlatformSpecificImplementation<
+            IOSFlutterLocalNotificationsPlugin
+          >();
+      final mac = _plugin
+          .resolvePlatformSpecificImplementation<
+            MacOSFlutterLocalNotificationsPlugin
+          >();
+      Future<NotificationsEnabledOptions?> check() async =>
+          ios != null ? ios.checkPermissions() : mac?.checkPermissions();
+      var status = await check();
+      if (request && status?.isEnabled != true) {
+        await ios?.requestPermissions(alert: true, badge: true, sound: true);
+        await mac?.requestPermissions(alert: true, badge: true, sound: true);
+        status = await check();
+      }
+      if (status == null) return ReminderAccess.unavailable;
+      if (status.isProvisionalEnabled) return ReminderAccess.bannersOff;
+      if (!status.isEnabled) return ReminderAccess.notificationsOff;
+      return status.isAlertEnabled
+          ? ReminderAccess.ready
+          : ReminderAccess.bannersOff;
+    } catch (e) {
+      debugPrint('Course reminder permission check failed: $e');
+      return ReminderAccess.unavailable;
+    }
+  }
+
+  Future<bool> openReminderSettings(ReminderAccess access) async {
+    try {
+      final android = _android;
+      if (android != null) {
+        if (access == ReminderAccess.inexact) {
+          await android.requestExactAlarmsPermission();
+          return true;
+        }
+        return await const MethodChannel(
+              'stayup/notifications',
+            ).invokeMethod<bool>(
+              'openSettings',
+              access == ReminderAccess.notificationsOff ? null : _channelId,
+            ) ==
+            true;
+      }
+      final uri = defaultTargetPlatform == TargetPlatform.macOS
+          ? 'x-apple.systempreferences:com.apple.Notifications-Settings.extension'
+          : 'app-settings:';
+      return await launchUrl(
+        Uri.parse(uri),
+        mode: LaunchMode.externalApplication,
       );
+    } catch (e) {
+      debugPrint('Unable to open reminder settings: $e');
+      return false;
     }
   }
 
@@ -171,8 +254,7 @@ class LocalNotificationService {
     }
 
     try {
-      // Ensure permissions are requested before showing notification
-      await _requestPermissions();
+      if (!(await reminderAccess()).canNotify) return false;
 
       debugPrint(
         'LocalNotificationService: showing notification id=$notificationId, title=$title, body=$body',
@@ -181,7 +263,7 @@ class LocalNotificationService {
         id: notificationId,
         title: title,
         body: body,
-        notificationDetails: _notificationDetails,
+        notificationDetails: _notificationDetails(appStrings()),
       );
       debugPrint('LocalNotificationService: show completed successfully');
       return true;
@@ -222,13 +304,16 @@ class LocalNotificationService {
     }
 
     final reminderMinutes = appState.courseReminderMinutes;
-    if (reminderMinutes <= 0) {
+    final access = reminderMinutes > 0 ? await reminderAccess() : null;
+    if (access == ReminderAccess.unavailable) return;
+    if (access == null || !access.canNotify) {
       await _plugin.cancelAllPendingNotifications();
       _scheduledFingerprints.clear();
       return;
     }
     await _configureLocalTimeZone();
-    final l10n = _resolveAppLocalizations(appState);
+    final l10n = appStrings(appState.appLocale);
+    final details = _notificationDetails(l10n);
     final now = DateTime.now();
     final plans = <_ScheduledCourseReminder>[];
     final ids = <int>{};
@@ -239,7 +324,7 @@ class LocalNotificationService {
       final notifyAt = occurrence.start.subtract(
         Duration(minutes: reminderMinutes),
       );
-      if (!notifyAt.isAfter(now.add(const Duration(seconds: 5)))) continue;
+      if (!notifyAt.isAfter(now)) continue;
       final location = occurrence.course.location.isNotEmpty
           ? occurrence.course.location
           : l10n.courseReminderLocationUnknown;
@@ -261,19 +346,13 @@ class LocalNotificationService {
       );
     }
     plans.sort((a, b) => a.notifyAt.compareTo(b.notifyAt));
-    final android = _plugin
-        .resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin
-        >();
+    final android = _android;
     var mode = AndroidScheduleMode.inexactAllowWhileIdle;
-    if (android != null) {
-      try {
-        if (await android.canScheduleExactNotifications() == true) {
-          mode = AndroidScheduleMode.exactAllowWhileIdle;
-        }
-      } catch (_) {
-        // Permission check is not supported on all Android versions.
-      }
+    if (android != null &&
+        (access == ReminderAccess.ready ||
+            (access == ReminderAccess.bannersOff &&
+                await _canScheduleExactly(android)))) {
+      mode = AndroidScheduleMode.exactAllowWhileIdle;
     }
     final selected = plans
         .take(android != null ? _androidPendingLimit : _applePendingLimit)
@@ -300,13 +379,17 @@ class LocalNotificationService {
           _plugin.zonedSchedule(
             id: plan.id,
             scheduledDate: tz.TZDateTime.from(plan.notifyAt, tz.local),
-            notificationDetails: _notificationDetails,
+            notificationDetails: details,
             androidScheduleMode: scheduleMode,
             title: plan.title,
             body: plan.body,
           );
       try {
         await schedule(mode);
+      } on ArgumentError {
+        // A near-term reminder can expire during the native pending query.
+        if (plan.notifyAt.isAfter(DateTime.now())) rethrow;
+        continue;
       } on PlatformException catch (e) {
         if (e.code != 'exact_alarms_not_permitted') rethrow;
         mode = AndroidScheduleMode.inexactAllowWhileIdle;
@@ -323,14 +406,6 @@ class LocalNotificationService {
       hash = ((hash ^ unit) * 0x01000193) & 0xffffffff;
     }
     return hash & 0x7fffffff;
-  }
-
-  AppLocalizations _resolveAppLocalizations(AppState appState) {
-    final locale =
-        appState.appLocale ?? WidgetsBinding.instance.platformDispatcher.locale;
-    final supported = AppLocalizations.supportedLocales;
-    final resolved = basicLocaleListResolution([locale], supported);
-    return lookupAppLocalizations(resolved);
   }
 }
 

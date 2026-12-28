@@ -31,8 +31,6 @@ class _AddCoursePageState extends State<AddCoursePage> {
 
   void _updateSlot(int idx, CourseSlot s) => setState(() => _slots[idx] = s);
 
-  static const Color _accent   = Color(0xFFFF3B5C);
-
   String _weekdayLabel(BuildContext context, int day) {
     switch (day) {
       case 1:
@@ -473,25 +471,28 @@ class _AddCoursePageState extends State<AddCoursePage> {
 
   Widget _buildCard(BuildContext context, List<Widget> rows) {
     final colors = ac(context);
-    return Container(
-      decoration: BoxDecoration(
-        color: colors.card,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        children: [
-          for (int i = 0; i < rows.length; i++) ...[
-            rows[i],
-            if (i < rows.length - 1)
-              Container(
-                height: 0.5,
-                color: colors.divider,
-                margin: const EdgeInsets.only(left: 16),
-              ),
-          ],
-        ],
-      ),
-    );
+    return settingCard(context, [
+      for (int i = 0; i < rows.length; i++) ...[
+        rows[i],
+        if (i < rows.length - 1)
+          Divider(height: 0.5, thickness: 0.5, indent: 16, endIndent: 16,
+              color: colors.divider),
+      ],
+    ]);
+  }
+
+  // Keep sparse weeks explicit while collapsing consecutive runs.
+  String _weekSummary(List<int> weeks) {
+    final sorted = weeks.toSet().toList()..sort();
+    final ranges = <String>[];
+    for (var i = 0; i < sorted.length; i++) {
+      final start = sorted[i];
+      while (i + 1 < sorted.length && sorted[i + 1] == sorted[i] + 1) {
+        i++;
+      }
+      ranges.add(start == sorted[i] ? '$start' : '$start–${sorted[i]}');
+    }
+    return ranges.join(', ');
   }
 
   Widget _buildTextRow(
@@ -505,26 +506,37 @@ class _AddCoursePageState extends State<AddCoursePage> {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          SizedBox(
-            width: 110,
-            child: Text(label,
-                style: TextStyle(color: colors.primaryText, fontSize: 16)),
+          Flexible(
+            flex: 2,
+            fit: FlexFit.tight,
+            child: Text(
+              label,
+              style: TextStyle(
+                color: colors.primaryText,
+                fontWeight: FontWeight.w500,
+                fontSize: 15,
+              ),
+            ),
           ),
+          const SizedBox(width: 8),
           Expanded(
-            child: TextField(
-              controller: ctrl,
-              maxLines: null,
-              maxLength: maxLength,
-              textAlign: TextAlign.right,
-              style: TextStyle(color: colors.primaryText, fontSize: 15),
-              decoration: InputDecoration(
-                hintText: hint,
-                hintStyle: TextStyle(color: colors.hint, fontSize: 15),
-                border: InputBorder.none,
-                counterText: '',
-                contentPadding: const EdgeInsets.symmetric(vertical: 14),
+            flex: 3,
+            child: Semantics(
+              label: label,
+              child: TextField(
+                controller: ctrl,
+                maxLines: null,
+                maxLength: maxLength,
+                textAlign: TextAlign.end,
+                style: TextStyle(color: colors.primaryText, fontSize: 15),
+                decoration: InputDecoration(
+                  hintText: hint,
+                  hintStyle: TextStyle(color: colors.hint, fontSize: 14),
+                  border: InputBorder.none,
+                  counterText: '',
+                  contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                ),
               ),
             ),
           ),
@@ -534,125 +546,117 @@ class _AddCoursePageState extends State<AddCoursePage> {
   }
 
   Widget _buildTapRow(
-      BuildContext context, String label, String value, VoidCallback onTap) {
+    BuildContext context,
+    String label,
+    String value,
+    VoidCallback onTap,
+  ) {
     final colors = ac(context);
-    return GestureDetector(
+    return InkWell(
       onTap: onTap,
-      behavior: HitTestBehavior.opaque,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         child: Row(
           children: [
-            Text(label,
-                style: TextStyle(color: colors.primaryText, fontSize: 16)),
-            const SizedBox(width: 12),
             Expanded(
-              child: Text(value,
+              flex: 2,
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: colors.primaryText,
+                  fontWeight: FontWeight.w500,
+                  fontSize: 15,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: 3,
+              child: Text(
+                value,
                 textAlign: TextAlign.end,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: colors.hint, fontSize: 15)),
+                style: TextStyle(color: colors.secondaryText, fontSize: 15),
+              ),
             ),
             const SizedBox(width: 4),
-            Icon(Icons.chevron_right, color: colors.hint, size: 18),
+            Icon(Icons.chevron_right_rounded, color: colors.hint, size: 18),
           ],
         ),
       ),
     );
   }
 
-  // ── 构建单个时间段卡片 ──
   Widget _buildSlotCard(BuildContext context, int i) {
-    final colors = ac(context);
     final slot = _slots[i];
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // 卡片标题行：时间段 N + 删除按钮
-          Padding(
-            padding: const EdgeInsets.only(left: 4, bottom: 6),
-            child: Row(
-              children: [
-                Text(
-                  context.l10n.courseEditorTimeSlotTitle(i + 1),
-                  style: TextStyle(color: colors.hint, fontSize: 13),
-                ),
-                const Spacer(),
-                if (_slots.length > 1)
-                  GestureDetector(
-                    onTap: () => _removeSlot(i),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFF3B5C).withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.remove,
-                              color: Color(0xFFFF3B5C), size: 13),
-                          const SizedBox(width: 2),
-                          Text(context.l10n.deleteAction,
-                              style: TextStyle(
-                                  color: Color(0xFFFF3B5C), fontSize: 12)),
-                        ],
-                      ),
-                    ),
+    final l = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        if (_slots.length > 1)
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  l.courseEditorTimeSlotTitle(i + 1),
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.primary,
                   ),
-              ],
+                ),
+              ),
+              IconButton(
+                onPressed: () => _removeSlot(i),
+                tooltip: l.deleteAction,
+                icon: Icon(
+                  Icons.remove_circle_outline_rounded,
+                  color: scheme.error,
+                  size: 20,
+                ),
+              ),
+            ],
+          ),
+        _buildCard(context, [
+          _buildTapRow(
+            context,
+            l.courseEditorWeeksLabel,
+            _weekSummary(slot.weeks),
+            () => _showWeekRangePicker(i),
+          ),
+          _buildTapRow(
+            context,
+            l.courseEditorDayLabel,
+            _weekdayLabel(context, slot.day),
+            () => _showPicker<int>(
+              title: l.courseEditorWeekdayTitle,
+              values: List.generate(7, (d) => d + 1),
+              selected: slot.day,
+              label: (v) => _weekdayLabel(context, v),
+              onChanged: (v) => _updateSlot(i, slot.copyWith(day: v)),
             ),
           ),
-          // 卡片内容
-          _buildCard(context, [
-            _buildTapRow(
-              context,
-              context.l10n.courseEditorWeeksLabel,
-              slot.weeks.join(', '),
-              () => _showWeekRangePicker(i),
-            ),
-            _buildTapRow(
-              context,
-              context.l10n.courseEditorDayLabel,
-              _weekdayLabel(context, slot.day),
-              () => _showPicker<int>(
-                title: context.l10n.courseEditorWeekdayTitle,
-                values: List.generate(7, (d) => d + 1),
-                selected: slot.day,
-                label: (v) => _weekdayLabel(context, v),
-                onChanged: (v) => _updateSlot(i, slot.copyWith(day: v)),
-              ),
-            ),
-            GestureDetector(
-              onTap: () => _showSectionPicker(i),
-              behavior: HitTestBehavior.opaque,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 16, vertical: 14),
-                child: Row(children: [
-                  Text(context.l10n.courseEditorSectionsLabel,
-                      style: TextStyle(
-                          color: colors.primaryText, fontSize: 16)),
-                  const Spacer(),
-                  Text('${_sectionNthLabel(context, slot.startSection)} - ${_sectionNthLabel(context, slot.endSection)}',
-                      style:
-                          TextStyle(color: colors.hint, fontSize: 15)),
-                  const SizedBox(width: 4),
-                  Icon(Icons.chevron_right,
-                      color: colors.hint, size: 18),
-                ]),
-              ),
-            ),
-            _buildTextRow(context, context.l10n.courseEditorTeacherLabel, _teacherCtrls[i], context.l10n.courseEditorOptionalHint,
-                maxLength: 50),
-            _buildTextRow(context, context.l10n.courseEditorLocationLabel, _locCtrls[i], context.l10n.courseEditorOptionalHint,
-                maxLength: 50),
-          ]),
-        ],
-      ),
+          _buildTapRow(
+            context,
+            l.courseEditorSectionsLabel,
+            '${_sectionNthLabel(context, slot.startSection)} – ${_sectionNthLabel(context, slot.endSection)}',
+            () => _showSectionPicker(i),
+          ),
+          _buildTextRow(
+            context,
+            l.courseEditorTeacherLabel,
+            _teacherCtrls[i],
+            l.courseEditorOptionalHint,
+            maxLength: 50,
+          ),
+          _buildTextRow(
+            context,
+            l.courseEditorLocationLabel,
+            _locCtrls[i],
+            l.courseEditorOptionalHint,
+            maxLength: 50,
+          ),
+        ]),
+      ],
     );
   }
 
@@ -661,135 +665,141 @@ class _AddCoursePageState extends State<AddCoursePage> {
     final s = AppStateScope.of(context);
     final previewColor = _customColor ?? _pickAutoColor(s.courses);
     final colors = ac(context);
-
+    final l = context.l10n;
     return Scaffold(
       backgroundColor: colors.bg,
       appBar: AppBar(
-        backgroundColor: colors.card,
-        elevation: 0,
-        automaticallyImplyLeading: false,
-        titleSpacing: 0,
-        title: Row(
-          children: [
-            buildLeadingTextAction(
-              context,
-              label: context.l10n.cancelAction,
-              onPressed: () => Navigator.pop(context),
-              color: _accent,
-            ),
-            const Spacer(),
-            Text(
-              widget.editCourse != null
-                ? context.l10n.courseEditorEditTitle
-                : context.l10n.courseEditorAddTitle,
-              style: TextStyle(
-                  color: ac(context).primaryText,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w600),
-            ),
-            const Spacer(),
-            TextButton(
-              onPressed: _save,
-              child: Text(context.l10n.saveAction,
-                style: const TextStyle(
-                      color: _accent,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600)),
-            ),
-          ],
+        backgroundColor: colors.bg,
+        scrolledUnderElevation: 0,
+        leading: IconButton(
+          onPressed: () => Navigator.pop(context),
+          tooltip: l.cancelAction,
+          icon: const Icon(Icons.close_rounded),
         ),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // ── 基本信息卡 ──
-            _buildCard(context, [
-              _buildTextRow(context, context.l10n.courseEditorCourseLabel, _nameCtrl, context.l10n.courseEditorRequiredHint,
-                  maxLength: 50),
-              // 颜色行
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 16, vertical: 12),
-                child: Row(
-                  children: [
-                    Text(context.l10n.courseEditorColorLabel,
-                        style: TextStyle(
-                            color: colors.primaryText, fontSize: 16)),
-                    const Spacer(),
-                    if (_customColor == null)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: Text(context.l10n.autoLabel,
-                            style: TextStyle(
-                                color: colors.hint, fontSize: 13)),
-                      ),
-                    GestureDetector(
-                      onTap: () => _showColorPicker(s.courses),
-                      child: Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: previewColor,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                              color: colors.divider, width: 1.5),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            widget.editCourse != null
+                ? l.courseEditorEditTitle
+                : l.courseEditorAddTitle,
+            style: TextStyle(
+              color: colors.primaryText,
+              fontWeight: FontWeight.w700,
+              fontSize: 19,
+            ),
+          ),
+        ),
+        centerTitle: true,
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: FilledButton(
+              onPressed: _save,
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 18),
               ),
-              _buildTextRow(context, context.l10n.courseEditorCreditsLabel, _creditCtrl, context.l10n.courseEditorOptionalHint),
-              _buildTextRow(context, context.l10n.courseEditorNotesLabel, _noteCtrl, ''),
-            ]),
-
-            const SizedBox(height: 24),
-
-            // ── 时间段标题行 ──
-            Padding(
-              padding: const EdgeInsets.only(left: 4, bottom: 8),
-              child: Row(
-                children: [
-                    Text(context.l10n.courseEditorTimeSlotsLabel,
-                      style:
-                          TextStyle(color: colors.hint, fontSize: 13)),
-                  const Spacer(),
-                  // 添加时间段按钮
-                  GestureDetector(
-                    onTap: _addSlot,
-                    child: Container(
+              child: Text(l.saveAction),
+            ),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              children: [
+                _buildCard(context, [
+                  _buildTextRow(
+                    context,
+                    l.courseEditorCourseLabel,
+                    _nameCtrl,
+                    l.courseEditorRequiredHint,
+                    maxLength: 50,
+                  ),
+                  InkWell(
+                    onTap: () => _showColorPicker(s.courses),
+                    child: Padding(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: _accent.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(6),
+                        horizontal: 16,
+                        vertical: 14,
                       ),
                       child: Row(
-                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.add, color: _accent, size: 13),
-                          const SizedBox(width: 2),
-                          Text(context.l10n.courseEditorAddSlotAction,
+                          Expanded(
+                            child: Text(
+                              l.courseEditorColorLabel,
                               style: TextStyle(
-                                  color: _accent, fontSize: 12)),
+                                color: colors.primaryText,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                          if (_customColor == null)
+                            Expanded(
+                              child: Text(
+                                l.autoLabel,
+                                textAlign: TextAlign.end,
+                                style: TextStyle(
+                                  color: colors.hint,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ),
+                          const SizedBox(width: 8),
+                          CircleAvatar(radius: 14, backgroundColor: previewColor),
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            color: colors.hint,
+                            size: 18,
+                          ),
                         ],
                       ),
                     ),
                   ),
-                ],
-              ),
+                  _buildTextRow(
+                    context,
+                    l.courseEditorCreditsLabel,
+                    _creditCtrl,
+                    l.courseEditorOptionalHint,
+                  ),
+                  _buildTextRow(
+                    context,
+                    l.courseEditorNotesLabel,
+                    _noteCtrl,
+                    l.courseEditorOptionalHint,
+                  ),
+                ]),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        l.courseEditorTimeSlotsLabel,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: colors.primaryText,
+                        ),
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: _addSlot,
+                      icon: const Icon(Icons.add, size: 18),
+                      label: Text(l.courseEditorAddSlotAction),
+                    ),
+                  ],
+                ),
+                for (int i = 0; i < _slots.length; i++)
+                  _buildSlotCard(context, i),
+              ],
             ),
-
-            // ── 所有时间段卡片（上下并列）──
-            ...List.generate(
-              _slots.length,
-              (i) => _buildSlotCard(context, i),
-            ),
-
-            const SizedBox(height: 32),
-          ],
+          ),
         ),
       ),
     );
@@ -1013,11 +1023,13 @@ class _SettingRow extends StatelessWidget {
     final colors = ac(context);
     final row = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      child: Row(
+      child: OverflowBar(
+        alignment: MainAxisAlignment.spaceBetween,
+        spacing: 8,
+        overflowSpacing: 4,
         children: [
           Text(label,
               style: TextStyle(color: colors.primaryText, fontSize: 15)),
-          const Spacer(),
           onTap != null
               ? IgnorePointer(
                   child: trailing ??
@@ -1102,8 +1114,8 @@ class _ClassTimeListPageState extends State<ClassTimeListPage> {
               showDivider: false,
               onTap: () => _pickActive(context, s),
               trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                Text(tables[activeIdx].name,
-                    style: TextStyle(color: ac(context).hint, fontSize: 15)),
+                Flexible(child: Text(tables[activeIdx].name,
+                    style: TextStyle(color: ac(context).hint, fontSize: 15))),
                 const SizedBox(width: 4),
                 Icon(Icons.unfold_more, color: ac(context).hint, size: 16),
               ]),
@@ -1116,10 +1128,9 @@ class _ClassTimeListPageState extends State<ClassTimeListPage> {
           ),
           Padding(
             padding: const EdgeInsets.only(left: 6, bottom: 6),
-            child: Row(children: [
+            child: Wrap(alignment: WrapAlignment.spaceBetween, spacing: 8, children: [
                Text(l.classTimeTableListHeader,
                    style: TextStyle(color: ac(context).hint, fontSize: 12)),
-              const Spacer(),
               if (tables.length > 1)
                  Text(l.classTimeSwipeHint,
                      style: TextStyle(color: ac(context).hint, fontSize: 12)),

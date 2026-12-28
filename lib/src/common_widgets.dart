@@ -44,14 +44,20 @@ Widget buildBackLeading(
     behavior: HitTestBehavior.opaque,
     onTap: onTap ?? () => Navigator.pop(context),
     child: Padding(
-      padding: const EdgeInsetsDirectional.only(start: _kAppBarLeadingStartPadding),
+      padding: const EdgeInsetsDirectional.only(
+        start: _kAppBarLeadingStartPadding,
+      ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(Icons.arrow_back_ios, color: color, size: 17),
-          Text(
-            label,
-            style: TextStyle(color: color, fontSize: 15),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: color, fontSize: 15),
+            ),
           ),
         ],
       ),
@@ -75,10 +81,7 @@ Widget buildLeadingTextAction(
           end: 12,
         ),
       ),
-      child: Text(
-        label,
-        style: TextStyle(color: color, fontSize: 15),
-      ),
+      child: Text(label, style: TextStyle(color: color, fontSize: 15)),
     ),
   );
 }
@@ -105,44 +108,44 @@ class SubPageScaffold extends StatelessWidget {
     return Scaffold(
       backgroundColor: ac(context).bg,
       appBar: AppBar(
-  backgroundColor: ac(context).card,
-  elevation: 0,
-  scrolledUnderElevation: 0,
-
-  leading: buildBackLeading(context, label: context.l10n.backAction),
-  leadingWidth: 120,
-
-  title: Text(
-    centerTitle ?? title,
-    style: TextStyle(
-      color: ac(context).primaryText,
-      fontSize: 17,
-      fontWeight: FontWeight.w600,
-    ),
-  ),
-
-  centerTitle: true,
-
-  bottom: PreferredSize(
-    preferredSize: const Size.fromHeight(0.5),
-    child: Container(height: 0.5, color: ac(context).divider),
-  ),
-),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: children,
+        backgroundColor: ac(context).bg,
+        scrolledUnderElevation: 0,
+        leading: IconButton(
+          tooltip: context.l10n.backAction,
+          onPressed: () => Navigator.maybePop(context),
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+        ),
+        title: Text(
+          centerTitle ?? title,
+          style: TextStyle(
+            color: ac(context).primaryText,
+            fontSize: 19,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        centerTitle: true,
+      ),
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              children: children,
+            ),
+          ),
+        ),
       ),
     );
   }
 }
 
-/// 设置卡片容器
 Widget settingCard(BuildContext context, List<Widget> items) {
-  return Container(
-    decoration: BoxDecoration(
-      color: ac(context).card,
-      borderRadius: BorderRadius.circular(20),
-    ),
+  return Material(
+    color: ac(context).card,
+    clipBehavior: Clip.antiAlias,
+    borderRadius: BorderRadius.circular(18),
     child: Column(children: items),
   );
 }
@@ -150,6 +153,8 @@ Widget settingCard(BuildContext context, List<Widget> items) {
 /// 设置行组件
 class SettingRow extends StatelessWidget {
   final String label;
+  final IconData? icon;
+  final String? value;
   final Widget? trailing;
   final VoidCallback? onTap;
   final bool showDivider;
@@ -157,6 +162,8 @@ class SettingRow extends StatelessWidget {
   const SettingRow({
     super.key,
     required this.label,
+    this.icon,
+    this.value,
     this.trailing,
     this.onTap,
     this.showDivider = true,
@@ -164,37 +171,75 @@ class SettingRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final content = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: TextStyle(color: ac(context).primaryText, fontSize: 15),
-            ),
-          ),
-          ?trailing,
-          if (onTap != null && trailing == null)
-            Icon(Icons.chevron_right, color: ac(context).hint, size: 18),
-        ],
+    final colors = ac(context);
+    final scheme = Theme.of(context).colorScheme;
+    final labelText = Text(
+      label,
+      style: TextStyle(
+        color: colors.primaryText,
+        fontSize: 15,
+        fontWeight: FontWeight.w500,
       ),
     );
-
     return Column(
       children: [
-        onTap != null
-            ? GestureDetector(
-                onTap: onTap,
-                behavior: HitTestBehavior.opaque,
-                child: content,
-              )
-            : content,
+        InkWell(
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 58),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: icon == null && value == null && trailing != null
+                ? Center(
+                    child: OverflowBar(
+                      alignment: MainAxisAlignment.spaceBetween,
+                      overflowSpacing: 4,
+                      spacing: 8,
+                      children: [labelText, trailing!],
+                    ),
+                  )
+                : Row(
+                    children: [
+                      if (icon != null) ...[
+                        Icon(icon, size: 21, color: scheme.primary),
+                        const SizedBox(width: 12),
+                      ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            labelText,
+                            if (value != null) ...[
+                              const SizedBox(height: 3),
+                              Text(
+                                value!,
+                                style: TextStyle(
+                                  color: colors.hint,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ?trailing,
+                      if (onTap != null && trailing == null)
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 20,
+                          color: colors.hint,
+                        ),
+                    ],
+                  ),
+          ),
+        ),
         if (showDivider)
-          Container(
+          Divider(
             height: 0.5,
-            color: ac(context).divider,
-            margin: const EdgeInsets.symmetric(horizontal: 16),
+            thickness: 0.5,
+            indent: icon == null ? 16 : 49,
+            endIndent: 16,
+            color: colors.divider,
           ),
       ],
     );

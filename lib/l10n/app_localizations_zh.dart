@@ -86,6 +86,35 @@ class AppLocalizationsZh extends AppLocalizations {
   String get courseReminder => '课程提醒';
 
   @override
+  String get courseReminderChannelDescription => '在上课前发送提醒。';
+
+  @override
+  String courseReminderLeadTime(int minutes) {
+    return '提前$minutes分钟提醒';
+  }
+
+  @override
+  String get reminderNotificationsOff => '系统通知已关闭，目前仅在应用内提醒。请在系统设置中允许通知。';
+
+  @override
+  String get reminderChannelOff => '课程提醒通知已关闭，请在系统设置中开启。';
+
+  @override
+  String get reminderBannersOff => '通知横幅已关闭，提醒可能只显示在通知中心。';
+
+  @override
+  String get reminderInexact => '未允许精确闹钟，课程提醒可能延迟。';
+
+  @override
+  String get reminderUnavailable => '系统通知不可用，目前仅在应用内提醒。';
+
+  @override
+  String get reminderOpenSettings => '前往设置';
+
+  @override
+  String get reminderSettingsError => '无法打开系统设置，请手动检查通知权限。';
+
+  @override
   String get widgetSync => '桌面小组件同步';
 
   @override
@@ -130,12 +159,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get languageFollowSystem => '跟随系统';
-
-  @override
-  String get languageChangedRestartTitle => '语言已切换';
-
-  @override
-  String get languageChangedRestartMessage => '应用将自动退出以应用新语言，请重新打开。';
 
   @override
   String get languageForceChineseSimplified => '中文（简体）';
@@ -308,7 +331,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String schoolImportScheduleNameByTerm(int year, Object season) {
-    return '$year $season';
+    return '$year$season';
   }
 
   @override
@@ -507,7 +530,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get classTimeSectionListHint =>
-      '调整时间，多余的节数不用管\n如果想修改课表显示的节数，请去「课表设置」中的「每天节次数」';
+      '在这里调整上课时间，多余的节次不会显示。\n如需修改显示的节数，请前往「课表设置 › 课表数据 › 一天课程节数」。';
 
   @override
   String get classTimeReset => '重置为默认时间';
@@ -661,6 +684,51 @@ class AppLocalizationsZh extends AppLocalizations {
   String get scheduleSettingsDataTitle => '课表数据';
 
   @override
+  String get appearanceTheme => '主题色';
+
+  @override
+  String get appearanceBackground => '课表背景';
+
+  @override
+  String get appearanceChoose => '从相册选择';
+
+  @override
+  String get appearanceReplace => '更换图片';
+
+  @override
+  String get appearanceRemove => '移除背景';
+
+  @override
+  String get appearanceOpacity => '图片不透明度';
+
+  @override
+  String get appearanceDefault => '跟随应用';
+
+  @override
+  String get appearanceBlue => '蓝色';
+
+  @override
+  String get appearancePurple => '紫色';
+
+  @override
+  String get appearancePink => '粉色';
+
+  @override
+  String get appearanceOrange => '橙色';
+
+  @override
+  String get appearanceGreen => '绿色';
+
+  @override
+  String get appearancePickError => '无法读取图片，请检查相册权限或换一张图片。';
+
+  @override
+  String get appearanceSaveError => '无法保存背景，请检查可用存储空间。';
+
+  @override
+  String get appearanceMissing => '背景图片已不可用，请重新选择。';
+
+  @override
   String get scheduleSettingsAppearanceTitle => '课表外观';
 
   @override
@@ -687,22 +755,34 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get scheduleSettingsAdjustDescription =>
-      '本功能用于节假日调休等场景，可以将某天的课程移动到另一天，请谨慎操作';
+      '将当天的所有课程移到同一课表的另一天。节次不变，其他日期的课程不受影响。';
 
   @override
   String get scheduleSettingsScheduleToAdjustLabel => '要调整的课表';
 
   @override
-  String get scheduleSettingsMoveFrom => '将';
+  String get scheduleSettingsMoveFrom => '原日期';
 
   @override
-  String get scheduleSettingsMoveCoursesSuffix => '的课程';
+  String get scheduleSettingsMoveTo => '调至';
 
   @override
-  String get scheduleSettingsMoveTo => '移动到';
+  String get scheduleSettingsAdjustPreview => '待移动的课程';
 
   @override
-  String get scheduleSettingsAdjustWarning => '点击「确定」后操作不可撤销，请确认日期选择无误后再执行。';
+  String get scheduleSettingsAdjustEmpty => '原日期没有课程，请选择其他日期。';
+
+  @override
+  String get scheduleSettingsAdjustSameDay => '请选择不同的日期。';
+
+  @override
+  String get scheduleSettingsAdjustConflict => '以下课程与调入课程的节次冲突，请更换目标日期。';
+
+  @override
+  String get scheduleSettingsAdjustChanged => '课表已更新，请重新核对课程。';
+
+  @override
+  String get scheduleSettingsAdjustWarning => '确定要移动这些课程吗？此操作无法撤销。';
 
   @override
   String get scheduleSettingsDeleteCoursesTitle => '删除课程';
@@ -903,6 +983,35 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get courseReminder => '课程提醒';
 
   @override
+  String get courseReminderChannelDescription => '在上课前发送提醒。';
+
+  @override
+  String courseReminderLeadTime(int minutes) {
+    return '提前$minutes分钟提醒';
+  }
+
+  @override
+  String get reminderNotificationsOff => '系统通知已关闭，目前仅在应用内提醒。请在系统设置中允许通知。';
+
+  @override
+  String get reminderChannelOff => '课程提醒通知已关闭，请在系统设置中开启。';
+
+  @override
+  String get reminderBannersOff => '通知横幅已关闭，提醒可能只显示在通知中心。';
+
+  @override
+  String get reminderInexact => '未允许精确闹钟，课程提醒可能延迟。';
+
+  @override
+  String get reminderUnavailable => '系统通知不可用，目前仅在应用内提醒。';
+
+  @override
+  String get reminderOpenSettings => '前往设置';
+
+  @override
+  String get reminderSettingsError => '无法打开系统设置，请手动检查通知权限。';
+
+  @override
   String get widgetSync => '桌面小组件同步';
 
   @override
@@ -947,12 +1056,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get languageFollowSystem => '跟随系统';
-
-  @override
-  String get languageChangedRestartTitle => '语言已切换';
-
-  @override
-  String get languageChangedRestartMessage => '应用将自动退出以应用新语言，请重新打开。';
 
   @override
   String get languageForceChineseSimplified => '中文（简体）';
@@ -1125,7 +1228,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String schoolImportScheduleNameByTerm(int year, Object season) {
-    return '$year $season';
+    return '$year$season';
   }
 
   @override
@@ -1324,7 +1427,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get classTimeSectionListHint =>
-      '调整时间，多余的节数不用管\n如果想修改课表显示的节数，请去「课表设置」中的「每天节次数」';
+      '在这里调整上课时间，多余的节次不会显示。\n如需修改显示的节数，请前往「课表设置 › 课表数据 › 一天课程节数」。';
 
   @override
   String get classTimeReset => '重置为默认时间';
@@ -1478,6 +1581,51 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get scheduleSettingsDataTitle => '课表数据';
 
   @override
+  String get appearanceTheme => '主题色';
+
+  @override
+  String get appearanceBackground => '课表背景';
+
+  @override
+  String get appearanceChoose => '从相册选择';
+
+  @override
+  String get appearanceReplace => '更换图片';
+
+  @override
+  String get appearanceRemove => '移除背景';
+
+  @override
+  String get appearanceOpacity => '图片不透明度';
+
+  @override
+  String get appearanceDefault => '跟随应用';
+
+  @override
+  String get appearanceBlue => '蓝色';
+
+  @override
+  String get appearancePurple => '紫色';
+
+  @override
+  String get appearancePink => '粉色';
+
+  @override
+  String get appearanceOrange => '橙色';
+
+  @override
+  String get appearanceGreen => '绿色';
+
+  @override
+  String get appearancePickError => '无法读取图片，请检查相册权限或换一张图片。';
+
+  @override
+  String get appearanceSaveError => '无法保存背景，请检查可用存储空间。';
+
+  @override
+  String get appearanceMissing => '背景图片已不可用，请重新选择。';
+
+  @override
   String get scheduleSettingsAppearanceTitle => '课表外观';
 
   @override
@@ -1504,22 +1652,34 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get scheduleSettingsAdjustDescription =>
-      '本功能用于节假日调休等场景，可以将某天的课程移动到另一天，请谨慎操作';
+      '将当天的所有课程移到同一课表的另一天。节次不变，其他日期的课程不受影响。';
 
   @override
   String get scheduleSettingsScheduleToAdjustLabel => '要调整的课表';
 
   @override
-  String get scheduleSettingsMoveFrom => '将';
+  String get scheduleSettingsMoveFrom => '原日期';
 
   @override
-  String get scheduleSettingsMoveCoursesSuffix => '的课程';
+  String get scheduleSettingsMoveTo => '调至';
 
   @override
-  String get scheduleSettingsMoveTo => '移动到';
+  String get scheduleSettingsAdjustPreview => '待移动的课程';
 
   @override
-  String get scheduleSettingsAdjustWarning => '点击「确定」后操作不可撤销，请确认日期选择无误后再执行。';
+  String get scheduleSettingsAdjustEmpty => '原日期没有课程，请选择其他日期。';
+
+  @override
+  String get scheduleSettingsAdjustSameDay => '请选择不同的日期。';
+
+  @override
+  String get scheduleSettingsAdjustConflict => '以下课程与调入课程的节次冲突，请更换目标日期。';
+
+  @override
+  String get scheduleSettingsAdjustChanged => '课表已更新，请重新核对课程。';
+
+  @override
+  String get scheduleSettingsAdjustWarning => '确定要移动这些课程吗？此操作无法撤销。';
 
   @override
   String get scheduleSettingsDeleteCoursesTitle => '删除课程';
@@ -1720,6 +1880,35 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get courseReminder => '課程提醒';
 
   @override
+  String get courseReminderChannelDescription => '在上課前發送提醒。';
+
+  @override
+  String courseReminderLeadTime(int minutes) {
+    return '提前$minutes分鐘提醒';
+  }
+
+  @override
+  String get reminderNotificationsOff => '系統通知已關閉，目前僅在應用程式內提醒。請在系統設定中允許通知。';
+
+  @override
+  String get reminderChannelOff => '課程提醒通知已關閉，請在系統設定中開啟。';
+
+  @override
+  String get reminderBannersOff => '通知橫幅已關閉，提醒可能只會顯示在通知中心。';
+
+  @override
+  String get reminderInexact => '未允許精確鬧鐘，課程提醒可能延遲。';
+
+  @override
+  String get reminderUnavailable => '系統通知無法使用，目前僅在應用程式內提醒。';
+
+  @override
+  String get reminderOpenSettings => '前往設定';
+
+  @override
+  String get reminderSettingsError => '無法開啟系統設定，請手動檢查通知權限。';
+
+  @override
   String get widgetSync => '桌面小工具同步';
 
   @override
@@ -1764,12 +1953,6 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get languageFollowSystem => '跟隨系統';
-
-  @override
-  String get languageChangedRestartTitle => '語言已切換';
-
-  @override
-  String get languageChangedRestartMessage => '應用將自動退出以套用新語言，請重新開啟。';
 
   @override
   String get languageForceChineseSimplified => '中文（简体）';
@@ -1942,7 +2125,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String schoolImportScheduleNameByTerm(int year, Object season) {
-    return '$year $season';
+    return '$year$season';
   }
 
   @override
@@ -2141,7 +2324,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get classTimeSectionListHint =>
-      '調整時間，多餘的節數不用管\n如果想修改課表顯示的節數，請去「課表設置」中的「每天節次數」';
+      '在這裡調整上課時間，多餘的節次不會顯示。\n如需更改顯示的節數，請前往「課表設置 › 課表資料 › 一天課程節數」。';
 
   @override
   String get classTimeReset => '重置為預設時間';
@@ -2295,6 +2478,51 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get scheduleSettingsDataTitle => '課表資料';
 
   @override
+  String get appearanceTheme => '主題色';
+
+  @override
+  String get appearanceBackground => '課表背景';
+
+  @override
+  String get appearanceChoose => '從相簿選擇';
+
+  @override
+  String get appearanceReplace => '更換圖片';
+
+  @override
+  String get appearanceRemove => '移除背景';
+
+  @override
+  String get appearanceOpacity => '圖片不透明度';
+
+  @override
+  String get appearanceDefault => '跟隨應用程式';
+
+  @override
+  String get appearanceBlue => '藍色';
+
+  @override
+  String get appearancePurple => '紫色';
+
+  @override
+  String get appearancePink => '粉色';
+
+  @override
+  String get appearanceOrange => '橙色';
+
+  @override
+  String get appearanceGreen => '綠色';
+
+  @override
+  String get appearancePickError => '無法讀取圖片，請檢查相簿權限或換一張圖片。';
+
+  @override
+  String get appearanceSaveError => '無法儲存背景，請檢查可用儲存空間。';
+
+  @override
+  String get appearanceMissing => '背景圖片已無法使用，請重新選擇。';
+
+  @override
   String get scheduleSettingsAppearanceTitle => '課表外觀';
 
   @override
@@ -2321,22 +2549,34 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get scheduleSettingsAdjustDescription =>
-      '本功能用於節假日調休等場景，可以將某天的課程移動到另一天，請謹慎操作';
+      '將當天的所有課程移到同一課表的另一天。節次不變，其他日期的課程不受影響。';
 
   @override
   String get scheduleSettingsScheduleToAdjustLabel => '要調整的課表';
 
   @override
-  String get scheduleSettingsMoveFrom => '將';
+  String get scheduleSettingsMoveFrom => '原日期';
 
   @override
-  String get scheduleSettingsMoveCoursesSuffix => '的課程';
+  String get scheduleSettingsMoveTo => '調至';
 
   @override
-  String get scheduleSettingsMoveTo => '移動到';
+  String get scheduleSettingsAdjustPreview => '待移動的課程';
 
   @override
-  String get scheduleSettingsAdjustWarning => '點擊「確定」後操作不可撤銷，請確認日期選擇無誤後再執行。';
+  String get scheduleSettingsAdjustEmpty => '原日期沒有課程，請選擇其他日期。';
+
+  @override
+  String get scheduleSettingsAdjustSameDay => '請選擇不同的日期。';
+
+  @override
+  String get scheduleSettingsAdjustConflict => '以下課程與調入課程的節次衝突，請更換目標日期。';
+
+  @override
+  String get scheduleSettingsAdjustChanged => '課表已更新，請重新核對課程。';
+
+  @override
+  String get scheduleSettingsAdjustWarning => '確定要移動這些課程嗎？此操作無法復原。';
 
   @override
   String get scheduleSettingsDeleteCoursesTitle => '刪除課程';

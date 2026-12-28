@@ -87,6 +87,36 @@ class AppLocalizationsJa extends AppLocalizations {
   String get courseReminder => '授業リマインダー';
 
   @override
+  String get courseReminderChannelDescription => '授業の開始前に通知します。';
+
+  @override
+  String courseReminderLeadTime(int minutes) {
+    return '授業の$minutes分前に通知';
+  }
+
+  @override
+  String get reminderNotificationsOff =>
+      '通知がオフのため、アプリ内でのみお知らせします。システム設定で通知を許可してください。';
+
+  @override
+  String get reminderChannelOff => '授業リマインダーの通知がオフです。システム設定で有効にしてください。';
+
+  @override
+  String get reminderBannersOff => 'バナーがオフのため、通知センターにのみ表示される場合があります。';
+
+  @override
+  String get reminderInexact => '正確なアラームが許可されていないため、通知が遅れる場合があります。';
+
+  @override
+  String get reminderUnavailable => 'システム通知を利用できないため、アプリ内でのみお知らせします。';
+
+  @override
+  String get reminderOpenSettings => '設定を開く';
+
+  @override
+  String get reminderSettingsError => '設定を開けませんでした。通知の権限を確認してください。';
+
+  @override
   String get widgetSync => 'ウィジェット同期';
 
   @override
@@ -131,13 +161,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get languageFollowSystem => 'システム設定に従う';
-
-  @override
-  String get languageChangedRestartTitle => '言語を変更しました';
-
-  @override
-  String get languageChangedRestartMessage =>
-      '新しい言語を適用するため、アプリを自動終了します。再度起動してください。';
 
   @override
   String get languageForceChineseSimplified => '中文（简体）';
@@ -310,7 +333,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String schoolImportScheduleNameByTerm(int year, Object season) {
-    return '$year $season';
+    return '$year$season';
   }
 
   @override
@@ -509,7 +532,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get classTimeSectionListHint =>
-      '開始時刻を調整してください。余分なコマは表示に影響しません。\n表示するコマ数を変更するには、時間割設定 › 1日のコマ数 に移動してください。';
+      '開始時刻を調整してください。余分なコマは表示されません。\n表示するコマ数は「時間割設定 › 時間割データ › 1日の授業数」で変更できます。';
 
   @override
   String get classTimeReset => 'デフォルト時刻にリセット';
@@ -663,6 +686,51 @@ class AppLocalizationsJa extends AppLocalizations {
   String get scheduleSettingsDataTitle => '時間割データ';
 
   @override
+  String get appearanceTheme => 'テーマカラー';
+
+  @override
+  String get appearanceBackground => '時間割の背景';
+
+  @override
+  String get appearanceChoose => 'アルバムから選択';
+
+  @override
+  String get appearanceReplace => '画像を変更';
+
+  @override
+  String get appearanceRemove => '背景を削除';
+
+  @override
+  String get appearanceOpacity => '画像の不透明度';
+
+  @override
+  String get appearanceDefault => 'アプリの既定色';
+
+  @override
+  String get appearanceBlue => '青';
+
+  @override
+  String get appearancePurple => '紫';
+
+  @override
+  String get appearancePink => 'ピンク';
+
+  @override
+  String get appearanceOrange => 'オレンジ';
+
+  @override
+  String get appearanceGreen => '緑';
+
+  @override
+  String get appearancePickError => '画像を読み込めません。写真へのアクセス権を確認するか、別の画像を選んでください。';
+
+  @override
+  String get appearanceSaveError => '背景を保存できません。空き容量を確認してください。';
+
+  @override
+  String get appearanceMissing => '背景画像が見つかりません。もう一度選択してください。';
+
+  @override
   String get scheduleSettingsAppearanceTitle => '時間割の外観';
 
   @override
@@ -689,7 +757,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get scheduleSettingsAdjustDescription =>
-      '振替休日などの調整用に、ある日の授業を別の日に移動できます。慎重に操作してください。';
+      '指定日のすべての授業を同じ時間割の別の日に移動します。時限や他の日の授業は変わりません。';
 
   @override
   String get scheduleSettingsScheduleToAdjustLabel => '調整対象の時間割';
@@ -698,13 +766,25 @@ class AppLocalizationsJa extends AppLocalizations {
   String get scheduleSettingsMoveFrom => '移動元';
 
   @override
-  String get scheduleSettingsMoveCoursesSuffix => 'の授業';
-
-  @override
   String get scheduleSettingsMoveTo => '移動先';
 
   @override
-  String get scheduleSettingsAdjustWarning => 'この操作は取り消せません。実行前に日付を確認してください。';
+  String get scheduleSettingsAdjustPreview => '移動する授業';
+
+  @override
+  String get scheduleSettingsAdjustEmpty => '移動元に授業がありません。別の日を選んでください。';
+
+  @override
+  String get scheduleSettingsAdjustSameDay => '異なる日付を選んでください。';
+
+  @override
+  String get scheduleSettingsAdjustConflict => '以下の授業と時限が重なります。別の移動先を選んでください。';
+
+  @override
+  String get scheduleSettingsAdjustChanged => '時間割が更新されました。授業をもう一度確認してください。';
+
+  @override
+  String get scheduleSettingsAdjustWarning => '授業を移動しますか？この操作は取り消せません。';
 
   @override
   String get scheduleSettingsDeleteCoursesTitle => '授業を削除';

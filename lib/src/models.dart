@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'l10n.dart';
+import 'schedule_images.dart';
 
 // ─────────────────────────────────────────────
 // 主题颜色扩展
@@ -98,8 +100,8 @@ class TimeTableConfig {
 
   Map<String, dynamic> toJson() => {'name': name, 'times': times};
 
-  factory TimeTableConfig.fromJson(Map<String, dynamic> j) => TimeTableConfig(
-    name: j['name'] as String? ?? '时间表',
+  factory TimeTableConfig.fromJson(Map<String, dynamic> j, {Locale? locale}) => TimeTableConfig(
+    name: j['name'] as String? ?? appStrings(locale).classTimeDefaultName,
     times: (j['times'] as List).map((r) => (r as List).cast<String>()).toList(),
   );
 
@@ -132,25 +134,63 @@ class ScheduleDates {
   }
 }
 
+class ScheduleAppearance {
+  final int? seed;
+  final String? imageId;
+  final double opacity;
+
+  const ScheduleAppearance({this.seed, this.imageId, this.opacity = 0.35});
+
+  Map<String, dynamic> toJson() => {
+    'seed': seed,
+    'imageId': imageId,
+    'opacity': opacity,
+  };
+
+  factory ScheduleAppearance.fromJson(Object? json) {
+    if (json is! Map) return const ScheduleAppearance();
+    final seed = json['seed'];
+    final id = json['imageId'];
+    final opacity = json['opacity'];
+    return ScheduleAppearance(
+      seed: seed is int && seed >= 0xff000000 && seed <= 0xffffffff ? seed : null,
+      imageId: id is String && ScheduleImages.validId(id) ? id : null,
+      opacity: opacity is num ? opacity.toDouble().clamp(0.05, 0.70) : 0.35,
+    );
+  }
+}
+
 class ScheduleConfig {
+  final ScheduleAppearance appearance;
   final String name;
   final DateTime firstWeekDay;
   final int sectionsPerDay; // 1–20
   final int totalWeeks; // 1–20
 
   const ScheduleConfig({
+    this.appearance = const ScheduleAppearance(),
     required this.name,
     required this.firstWeekDay,
     this.sectionsPerDay = 20,
     this.totalWeeks = 20,
   });
 
+  DateTime get firstDate => ScheduleDates.monday(firstWeekDay);
+  DateTime get lastDate => ScheduleDates.addDays(firstDate, totalWeeks * 7 - 1);
+
+  bool containsDate(DateTime date) {
+    final week = ScheduleDates.weekOf(date, firstWeekDay);
+    return week >= 1 && week <= totalWeeks;
+  }
+
   ScheduleConfig copyWith({
+    ScheduleAppearance? appearance,
     String? name,
     DateTime? firstWeekDay,
     int? sectionsPerDay,
     int? totalWeeks,
   }) => ScheduleConfig(
+    appearance: appearance ?? this.appearance,
     name: name ?? this.name,
     firstWeekDay: firstWeekDay ?? this.firstWeekDay,
     sectionsPerDay: sectionsPerDay ?? this.sectionsPerDay,
@@ -181,6 +221,51 @@ class ScheduleConfig {
   );
 }
 
+/// A preview of one day's classes, including additional time slots.
+class ScheduleAdjustment {
+  final int scheduleIndex;
+  final ScheduleConfig config;
+  final List<Course> _courses;
+  final DateTime from;
+  final DateTime? to;
+
+  ScheduleAdjustment(AppState state, this.scheduleIndex, this.from, this.to)
+    : config = state.allConfigs[scheduleIndex],
+      _courses = state.allCourses[scheduleIndex];
+
+  int _week(DateTime date) => ScheduleDates.weekOf(date, config.firstWeekDay);
+
+  List<Course> _onDate(DateTime date) {
+    if (!config.containsDate(date)) return [];
+    final week = _week(date);
+    return [
+      for (final course in _courses)
+        for (final slot in course.allSlots)
+          if (slot.occursOn(week, date.weekday)) course.forSlot(slot),
+    ]..sort((a, b) => a.startSection.compareTo(b.startSection));
+  }
+
+  late final moving = List<Course>.unmodifiable(_onDate(from));
+  bool get sameDay => DateUtils.isSameDay(from, to);
+
+  bool _overlapsMovingClass(Course existing) => moving.any(
+    (course) =>
+        course.startSection < existing.startSection + existing.span &&
+        existing.startSection < course.startSection + course.span,
+  );
+
+  late final conflicts = to == null || sameDay
+      ? const <Course>[]
+      : List<Course>.unmodifiable(_onDate(to!).where(_overlapsMovingClass));
+
+  bool get canMove =>
+      to != null &&
+      config.containsDate(to!) &&
+      !sameDay &&
+      moving.isNotEmpty &&
+      conflicts.isEmpty;
+}
+
 const String kLocaleModeSystem = 'system';
 const String kLocaleModeChineseSimplified = 'zh-Hans';
 const String kLocaleModeChineseTraditional = 'zh-Hant';
@@ -203,6 +288,8 @@ const List<int> kCourseReminderMinuteOptions = [0, 5, 10, 15, 30];
 const int kCourseReminderDefaultMinutes = 10;
 
 class AppState extends ChangeNotifier {
+  final ScheduleImages images;
+  final _retiredImages = <String>{};
   List<TimeTableConfig> allTimeTables;
   int activeTimeTableIndex;
 
@@ -223,7 +310,9 @@ class AppState extends ChangeNotifier {
   int? themeColorValue;
   Color get themeColor =>
       themeColorValue != null ? Color(themeColorValue!) : kCourseColors[0];
-  Locale? get appLocale {
+  Locale? get appLocale => _localeForMode(localeMode);
+
+  static Locale? _localeForMode(String localeMode) {
     switch (localeMode) {
       case kLocaleModeChineseSimplified:
         return const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans');
@@ -275,6 +364,7 @@ class AppState extends ChangeNotifier {
   }
 
   AppState({
+    this.images = const ScheduleImages(),
     List<TimeTableConfig>? allTimeTables,
     this.activeTimeTableIndex = 0,
     required List<Course> initialCourses,
@@ -293,7 +383,7 @@ class AppState extends ChangeNotifier {
            allTimeTables ??
            [
              TimeTableConfig(
-               name: '默认',
+               name: appStrings(_localeForMode(localeMode)).classTimeDefaultName,
                times: kTimeSlots.map((s) => [s.start, s.end]).toList(),
              ),
            ],
@@ -301,7 +391,7 @@ class AppState extends ChangeNotifier {
            allConfigs ??
            [
              ScheduleConfig(
-               name: '新建课表',
+               name: appStrings(_localeForMode(localeMode)).newScheduleTitle,
                firstWeekDay: _defaultFirstWeekDay,
                sectionsPerDay: 20,
                totalWeeks: 20,
@@ -326,6 +416,16 @@ class AppState extends ChangeNotifier {
         sectionsPerDay: sectionsPerDay,
         totalWeeks: totalWeeks,
       );
+    notifyListeners();
+  }
+
+  void updateAppearance(ScheduleAppearance appearance) {
+    final previous = config.appearance.imageId;
+    if (previous != null && previous != appearance.imageId) {
+      _retiredImages.add(previous);
+    }
+    allConfigs = List.of(allConfigs)
+      ..[activeScheduleIndex] = config.copyWith(appearance: appearance);
     notifyListeners();
   }
 
@@ -357,6 +457,28 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool applyAdjustment(ScheduleAdjustment adjustment) {
+    final index = adjustment.scheduleIndex;
+    // Only commit the schedule and courses the user actually previewed.
+    if (!adjustment.canMove ||
+        index >= allConfigs.length ||
+        allConfigs[index] != adjustment.config ||
+        allCourses[index] != adjustment._courses) {
+      return false;
+    }
+    final from = adjustment.from;
+    final to = adjustment.to!;
+    final fromWeek = adjustment._week(from);
+    final toWeek = adjustment._week(to);
+    allCourses = List.from(allCourses)
+      ..[index] = [
+        for (final course in allCourses[index])
+          course.moveOccurrences(fromWeek, from.weekday, toWeek, to.weekday),
+      ];
+    notifyListeners();
+    return true;
+  }
+
   // ── 课表列表管理 ──
   void addSchedule(ScheduleConfig cfg) {
     allConfigs = [
@@ -369,6 +491,8 @@ class AppState extends ChangeNotifier {
 
   void removeSchedule(int index) {
     if (allConfigs.length <= 1) return;
+    final image = allConfigs[index].appearance.imageId;
+    if (image != null) _retiredImages.add(image);
     final newConfigs = List<ScheduleConfig>.from(allConfigs)..removeAt(index);
     final newCourses = List<List<Course>>.from(allCourses)..removeAt(index);
     int newActive = activeScheduleIndex;
@@ -468,10 +592,11 @@ class AppState extends ChangeNotifier {
       }
     }
 
-    final fallbackName = '导入课表';
     final candidateName = importedNameOverride ?? importedConfig.name;
     final normalizedName = normalizeScheduleName(candidateName);
-    final finalName = normalizedName.isEmpty ? fallbackName : normalizedName;
+    final finalName = normalizedName.isEmpty
+        ? appStrings(appLocale).importScheduleFallbackName
+        : normalizedName;
 
     allConfigs = [...allConfigs, importedConfig.copyWith(name: finalName)];
     allCourses = [...allCourses, importedCourses];
@@ -596,6 +721,7 @@ class AppState extends ChangeNotifier {
   Future<void> saveToPrefs() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      final retired = _retiredImages.toList();
       final data = jsonEncode({
         'activeScheduleIndex': activeScheduleIndex,
         'activeTimeTableIndex': activeTimeTableIndex,
@@ -610,12 +736,23 @@ class AppState extends ChangeNotifier {
         'courseReminderEnabled': courseReminderMinutes > 0,
         'themeColorValue': themeColorValue,
         'allTimeTables': allTimeTables.map((t) => t.toJson()).toList(),
-        'allConfigs': allConfigs.map((c) => c.toJson()).toList(),
+        // Appearance is local only, excluded from portable JSON in both directions.
+        'allConfigs': [
+          for (final config in allConfigs)
+            {...config.toJson(), 'appearance': config.appearance.toJson()},
+        ],
         'allCourses': allCourses
             .map((list) => list.map((c) => c.toJson()).toList())
             .toList(),
       });
-      await prefs.setString(_kPrefsKey, data);
+      if (await prefs.setString(_kPrefsKey, data)) {
+        for (final id in retired) {
+          if (allConfigs.every((cfg) => cfg.appearance.imageId != id)) {
+            await images.remove(id);
+          }
+          _retiredImages.remove(id);
+        }
+      }
     } catch (e) {
       debugPrint('AppState.saveToPrefs error: $e');
     }
@@ -629,7 +766,9 @@ class AppState extends ChangeNotifier {
         final j = jsonDecode(raw) as Map<String, dynamic>;
 
         final allConfigs = (j['allConfigs'] as List)
-            .map((e) => ScheduleConfig.fromJson(e as Map<String, dynamic>))
+            .map((e) => ScheduleConfig.fromJson(e as Map<String, dynamic>).copyWith(
+                  appearance: ScheduleAppearance.fromJson(e['appearance']),
+                ))
             .toList();
 
         final allCourses = (j['allCourses'] as List)
@@ -641,23 +780,20 @@ class AppState extends ChangeNotifier {
             .toList();
 
         // 兼容旧数据：优先读 allTimeTables，否则从 customTimes 迁移
-        List<TimeTableConfig> allTimeTables;
+        final localeMode = j['localeMode'] as String? ?? kLocaleModeSystem;
+        final locale = _localeForMode(localeMode);
+        List<TimeTableConfig>? allTimeTables;
         if (j['allTimeTables'] != null) {
           allTimeTables = (j['allTimeTables'] as List)
-              .map((e) => TimeTableConfig.fromJson(e as Map<String, dynamic>))
+              .map((e) => TimeTableConfig.fromJson(e as Map<String, dynamic>, locale: locale))
               .toList();
         } else if (j['customTimes'] != null) {
           final rawTimes = j['customTimes'] as List;
           final times = rawTimes
               .map((row) => (row as List).cast<String>())
               .toList();
-          allTimeTables = [TimeTableConfig(name: '默认', times: times)];
-        } else {
           allTimeTables = [
-            TimeTableConfig(
-              name: '默认',
-              times: kTimeSlots.map((s) => [s.start, s.end]).toList(),
-            ),
+            TimeTableConfig(name: appStrings(locale).classTimeDefaultName, times: times),
           ];
         }
 
@@ -679,7 +815,7 @@ class AppState extends ChangeNotifier {
           showNonWeek: j['showNonWeek'] as bool? ?? true,
           showSection: j['showSection'] as bool? ?? true,
           themeMode: resolvedThemeMode,
-          localeMode: j['localeMode'] as String? ?? kLocaleModeSystem,
+          localeMode: localeMode,
           dateFormatPattern:
               j['dateFormatPattern'] as String? ?? kDateFormatYmdSlash,
           useMaterialDynamicColor:
@@ -696,18 +832,7 @@ class AppState extends ChangeNotifier {
       debugPrint('AppState.loadFromPrefs error: $e');
     }
     // 返回默认初始状态
-    return AppState(
-      initialCourses: [],
-      activeScheduleIndex: 0,
-      allConfigs: [
-        ScheduleConfig(
-          name: '新建课表',
-          firstWeekDay: DateTime(DateTime.now().year, 9, 1),
-          sectionsPerDay: 20,
-          totalWeeks: 20,
-        ),
-      ],
-    );
+    return AppState(initialCourses: []);
   }
 
   /// 构造后直接注入已加载的课程列表（绕过 initialCourses 限制）
@@ -769,6 +894,8 @@ class CourseSlot {
   }) : _explicitWeeks = weeks == null ? null : List.unmodifiable(weeks);
 
   int get span => endSection - startSection + 1;
+  bool occursOn(int week, int weekday) =>
+      day == weekday && isValid && weeks.contains(week);
   List<int> get weeks =>
       _explicitWeeks ??
       (startWeek >= 1 && endWeek <= 20 && startWeek <= endWeek
@@ -950,7 +1077,7 @@ class Course {
     final slots = <CourseSlot>[];
     final moved = <CourseSlot>[];
     for (final slot in allSlots) {
-      if (slot.day != fromDay || !slot.weeks.contains(fromWeek)) {
+      if (!slot.occursOn(fromWeek, fromDay)) {
         slots.add(slot);
         continue;
       }
