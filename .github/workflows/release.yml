@@ -14,6 +14,10 @@ on:
         description: Positive integer build number (e.g. 127; empty auto-increments).
         required: false
         type: string
+      include_ios:
+        description: Also build the iOS IPA and upload to TestFlight.
+        type: boolean
+        default: false
 
 concurrency:
   group: distribution-${{ github.event.repository.default_branch }}
@@ -101,7 +105,6 @@ jobs:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: python3 .github/scripts/android_signing.py --required
 
       - name: Build signed APK
@@ -124,7 +127,14 @@ jobs:
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-release.apk dist/app-release.apk
           "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools/36.0.0/apksigner" \
-            verify dist/app-release.apk
+            verify --print-certs dist/app-release.apk > "$RUNNER_TEMP/apk-certs.txt"
+          # Match the signing certificate of the public v0.2.2 APK.
+          EXPECTED_CERT=c55e1be54ceb40af140cd237ea81dbd6115d03f503e782468e7035da2b8f0872
+          CERTS=$(sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' "$RUNNER_TEMP/apk-certs.txt")
+          if [ "$CERTS" != "$EXPECTED_CERT" ]; then
+            echo "::error::APK signing certificate does not match v0.2.2."
+            exit 1
+          fi
           EXPECTED_NAME="$VERSION-$(git rev-parse --short=7 HEAD)"
           BADGING=$("${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools/36.0.0/aapt" dump badging dist/app-release.apk)
           grep -F "package: name='com.stayup.schedule' versionCode='$BUILD_NUMBER' versionName='$EXPECTED_NAME'" <<< "$BADGING" >/dev/null
@@ -156,6 +166,7 @@ jobs:
         run: rm -f android/upload-keystore.jks android/key.properties
 
   ios:
+    if: inputs.include_ios
     needs: [prepare, quality]
     runs-on: macos-latest
     timeout-minutes: 60
@@ -216,6 +227,13 @@ jobs:
 
   publish:
     needs: [prepare, android, ios]
+    # A deliberately skipped IPA must not block an Android-only release.
+    if: >-
+      !cancelled() &&
+      needs.prepare.result == 'success' &&
+      needs.android.result == 'success' &&
+      ((inputs.include_ios && needs.ios.result == 'success') ||
+       (!inputs.include_ios && needs.ios.result == 'skipped'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -272,6 +290,7 @@ jobs:
           gh release edit "$TAG" --draft=false
 
   testflight:
+    if: inputs.include_ios
     needs: [prepare, ios, publish]
     runs-on: macos-latest
     timeout-minutes: 30
